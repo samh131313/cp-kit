@@ -1005,6 +1005,8 @@ function Invoke-DefenderFirewall {
       $items = @($mp.$kind)
       if ($items.Count -gt 0 -and $items[0]) {
         foreach ($i in $items) {
+          # never remove the exclusion that protects the scoring engine
+          if ("$i" -match 'aeacus|CyberPatriot|CSSClient') { Add-Result $c "Defender $kind" 'REVIEW' "scoring engine, left alone: $i"; continue }
           if ($IsApply) {
             switch ($kind) {
               'ExclusionPath'      { Remove-MpPreference -ExclusionPath $i }
@@ -1022,8 +1024,21 @@ function Invoke-DefenderFirewall {
     Add-Result $c 'Defender full scan' 'REVIEW' 'run: Start-MpScan -ScanType FullScan (finds malware that is a scored item)'
   } else { Add-Result $c 'Windows Defender settings' 'REVIEW' 'could not be read (service stopped, third-party AV, or cmdlets missing) - check Windows Security by hand' }
 
-  # Firewall
-  foreach ($prof in Get-NetFirewallProfile) {
+  # Firewall (attackers often stop or disable the service itself)
+  $fwSvc = Get-Service MpsSvc -ErrorAction SilentlyContinue
+  if ($fwSvc -and $fwSvc.Status -ne 'Running') {
+    if ($IsApply) {
+      try {
+        foreach ($n in 'BFE','MpsSvc') { Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Services\$n" 'Start' 2 'DWord' }
+        Start-Service MpsSvc -ErrorAction Stop
+        Add-Result $c 'Firewall service' 'FIXED' 'started, set to Automatic'
+      } catch { Add-Result $c 'Firewall service' 'FLAG' 'set to Automatic but not started: restart the PC, then run Apply again' }
+    } else { Add-Result $c 'Firewall service' 'FAIL' "is $($fwSvc.Status), want Running" }
+  }
+  $profiles = @()
+  try { $profiles = @(Get-NetFirewallProfile -ErrorAction Stop) }
+  catch { Add-Result $c 'Firewall profiles' 'FLAG' 'could not be read (firewall service not running): start it, or restart and run again' }
+  foreach ($prof in $profiles) {
     $ok = ($prof.Enabled -eq 'True' -and $prof.DefaultInboundAction -eq 'Block')
     if ($ok) { Add-Result $c "Firewall $($prof.Name)" 'PASS' }
     elseif ($IsApply) {
