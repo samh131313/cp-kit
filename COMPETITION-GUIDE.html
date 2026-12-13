@@ -1,0 +1,525 @@
+<!DOCTYPE html><meta charset=utf-8><title>CyberPatriot guide</title><style>body{font:15px/1.45 Segoe UI,Arial,sans-serif;max-width:860px;margin:20px auto;padding:0 16px}
+h2{border-bottom:2px solid #246;padding-bottom:3px;margin-top:30px}
+code,pre{font-family:Consolas,monospace;background:#f1f3f5;border-radius:3px}
+code{padding:0 3px}pre{padding:10px;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}
+li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{color:#888}</style><h1>CyberPatriot Windows Server 2022 competition guide</h1>
+<p>Work top to bottom. Tick each box. Refresh the Scoring Report often.</p>
+<p>All commands go in <b>PowerShell run as Administrator</b> unless a step says otherwise.</p>
+<h2>Contents</h2>
+<ol>
+<li>Five-hour plan</li>
+<li>Start (README, config, scoring)</li>
+<li>Forensics questions</li>
+<li>Run the script</li>
+<li>If the script will not run</li>
+<li>Users and groups</li>
+<li>Passwords, lockout, audit, user rights, security options</li>
+<li>Defender, firewall, updates</li>
+<li>Services and features</li>
+<li>Server roles</li>
+<li>Software, files, backdoors</li>
+<li>Browsers and other settings</li>
+<li>Stuck? Hunting for the last points</li>
+<li>Something broke: recovery</li>
+<li>How the script works</li>
+<li>Final checks</li>
+<li>Quirks and things that can break (<b>read before Apply</b>)</li>
+<li>What the script does not fully cover</li>
+<li>Linux images (not covered by the script)</li>
+</ol>
+<hr>
+<h2>0. Five-hour plan</h2>
+<table>
+<tr><th>Time</th><th>Do</th></tr>
+<tr><td>0:00 - 0:20</td><td>Read README twice, fill config, open Scoring Report</td></tr>
+<tr><td>0:20 - 1:00</td><td>Forensics questions</td></tr>
+<tr><td>1:00 - 1:30</td><td>Script: Audit, read it, then Apply</td></tr>
+<tr><td>1:30 - 3:00</td><td>Users, groups, prohibited software and files, backdoors</td></tr>
+<tr><td>3:00 - 4:00</td><td>Server roles the README lists, updates</td></tr>
+<tr><td>4:00 - 4:45</td><td>Section 12 (hunting)</td></tr>
+<tr><td>4:45 - 5:00</td><td>Final checks</td></tr>
+</table>
+<p>Rules of thumb:</p>
+<ul>
+<li>One change, then watch the score for 1 to 2 minutes when you are unsure about it.</li>
+<li>A <b>penalty</b> means you broke something or removed something allowed. Undo it first.</li>
+<li>Do not spend more than 10 minutes on one item. Note it and come back.</li>
+<li>Updates take a long time. <b>Start Windows Update early</b> (section 7) and keep working.</li>
+</ul>
+<h2>1. Start</h2>
+<ul>
+<li class=box><label><input type=checkbox> Do not restart or change anything yet.</label></li>
+<li class=box><label><input type=checkbox> Read the <b>README</b> on the desktop twice. Then fill in this table on paper.</label></li>
+</ul>
+<table>
+<tr><th>Write down</th><th>Answer</th></tr>
+<tr><td>Authorized administrators</td><td></td></tr>
+<tr><td>Authorized users</td><td></td></tr>
+<tr><td>Your own login name (never delete or rename it)</td><td></td></tr>
+<tr><td>Users to CREATE, and their groups</td><td></td></tr>
+<tr><td>Groups to create</td><td></td></tr>
+<tr><td>Critical services (web, FTP, DNS, AD, shares, RDP...)</td><td></td></tr>
+<tr><td>Required software (and &quot;keep it updated&quot;)</td><td></td></tr>
+<tr><td>Prohibited things named in the README</td><td></td></tr>
+<tr><td>Special rules (password length, max age, banner text)</td><td></td></tr>
+</table>
+<p>The README always wins over this guide.</p>
+<ul>
+<li class=box><label><input type=checkbox> Open the <b>Scoring Report</b>.</label></li>
+<li class=box><label><input type=checkbox> Find out what the machine is:</label></li>
+</ul>
+<pre>(Get-CimInstance Win32_OperatingSystem).ProductType</pre>
+<p><code>2</code> = Domain Controller (users are in <code>dsa.msc</code>, policies in <code>gpmc.msc</code>). <code>3</code> = member server (<code>lusrmgr.msc</code>, <code>secpol.msc</code>). <code>1</code> = Windows 10/11.</p>
+<ul>
+<li class=box><label><input type=checkbox> If the image allows VM snapshots, take one. Ask your coach if you are not sure it is allowed.</label></li>
+</ul>
+<h3>Fill in the config</h3>
+<p>First get the kit into <code>C:\cp</code> (Google Drive or USB steps at the top of section 3). Then open <code>C:\cp\CPConfig.psd1</code> in Notepad. Example:</p>
+<pre>@{
+  AuthorizedAdmins = &#x27;alice&#x27;,&#x27;bob&#x27;
+  AuthorizedUsers  = &#x27;carol&#x27;,&#x27;dave&#x27;
+  CriticalServices = &#x27;DNS&#x27;,&#x27;web&#x27;
+  CriticalSoftware = &#x27;Firefox&#x27;,&#x27;Notepad++&#x27;
+  AllowRDP         = $false
+  IsFTPRequired    = $false
+  IsWebRequired    = $true
+  NewPassword      = &#x27;Ch00se-A-Str0ng-One!&#x27;
+  ExtraBadSoftware = @()
+  ExtraBadFileNames = @()
+}</pre>
+<ul>
+<li>Put <b>your own name</b> in the admin list.</li>
+<li>Admins go only in <code>AuthorizedAdmins</code>. Standard users go only in <code>AuthorizedUsers</code>.</li>
+<li><code>CriticalServices</code> accepts service names or the words <code>web</code>, <code>ftp</code>, <code>rdp</code>, <code>ssh</code>, <code>print</code>, <code>snmp</code>, <code>webdav</code>.</li>
+<li>Also set <code>AllowRDP</code>, <code>IsFTPRequired</code>, <code>IsWebRequired</code> to <code>$true</code> when the README needs them.</li>
+<li><b>An empty or wrong config can make the script disable a service you are scored on.</b></li>
+</ul>
+<h2>2. Forensics questions (before fixing anything)</h2>
+<p>They are worth a lot and your fixes can destroy the evidence.</p>
+<ul>
+<li class=box><label><input type=checkbox> Open every <code>Forensics Question N.txt</code> on the desktop.</label></li>
+<li class=box><label><input type=checkbox> Read the answer format example. Type after <code>ANSWER:</code> exactly that way. Save.</label></li>
+<li class=box><label><input type=checkbox> Check the score after each one.</label></li>
+</ul>
+<p>The script&#x27;s <b>Audit</b> run writes <code>forensics-dump.txt</code> (users, SIDs, groups, events, PowerShell history, tasks, shares, hosts, hidden files, installed programs). It changes nothing on the system. You may run Audit first and search that file.</p>
+<table>
+<tr><th>Question</th><th>Command</th></tr>
+<tr><td>Hash of a file</td><td><code>Get-FileHash &#x27;C:\path\file&#x27; -Algorithm SHA256</code> (or <code>MD5</code>, <code>SHA1</code>)</td></tr>
+<tr><td>Find a file by name</td><td><code>Get-ChildItem C:\ -Recurse -Force -Filter *name* -ErrorAction SilentlyContinue</code></td></tr>
+<tr><td>Find text inside files</td><td><code>Get-ChildItem C:\Users -Recurse -File -Force -EA 0 | Select-String &#x27;word&#x27; -List | Select Path</code></td></tr>
+<tr><td>Recently changed files</td><td><code>Get-ChildItem C:\Users -Recurse -File -Force -EA 0 | ? LastWriteTime -gt (Get-Date).AddDays(-7)</code></td></tr>
+<tr><td>SID of a user (member server)</td><td><code>Get-LocalUser name | Select Name,SID</code></td></tr>
+<tr><td>SID of a user (DC)</td><td><code>Get-ADUser name | Select Name,SID</code></td></tr>
+<tr><td>All properties of a domain user</td><td><code>Get-ADUser name -Properties *</code></td></tr>
+<tr><td>Who is in a group</td><td><code>Get-LocalGroupMember Administrators</code> / <code>Get-ADGroupMember &#x27;Domain Admins&#x27;</code></td></tr>
+<tr><td>Which program is on a port</td><td><code>Get-NetTCPConnection -State Listen | Select LocalPort,OwningProcess</code>, then <code>Get-Process -Id N | Select Name,Path</code></td></tr>
+<tr><td>Decode Base64</td><td><code>[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(&#x27;text&#x27;))</code></td></tr>
+<tr><td>Decode Base64 (UTF-16, from <code>powershell -enc</code>)</td><td><code>[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(&#x27;text&#x27;))</code></td></tr>
+<tr><td>Decode hex</td><td><code>-join (&#x27;48656c6c6f&#x27; -split &#x27;(..)&#x27; -ne &#x27;&#x27; | % { [char][Convert]::ToByte($_,16) })</code></td></tr>
+<tr><td>Decode binary</td><td><code>-join (&#x27;01001000 01101001&#x27; -split &#x27; &#x27; | % { [char][Convert]::ToByte($_,2) })</code></td></tr>
+<tr><td>URL encoding</td><td><code>[uri]::UnescapeDataString(&#x27;a%20b&#x27;)</code></td></tr>
+<tr><td>Hidden stream in a file</td><td><code>Get-Item &#x27;C:\file&#x27; -Stream *</code> then <code>Get-Content &#x27;C:\file&#x27; -Stream name</code></td></tr>
+<tr><td>Shared folders</td><td><code>Get-SmbShare</code></td></tr>
+<tr><td>Event log search</td><td><code>Get-WinEvent -FilterHashtable @{LogName=&#x27;Security&#x27;;Id=4720} | Format-List</code></td></tr>
+</table>
+<p>ROT13 and layered codes: CyberChef (gchq.github.io/CyberChef) has a &quot;Magic&quot; button. Decode one layer at a time.</p>
+<p>Event IDs: 4624 logon, 4625 failed logon, 4720 user created, 4726 user deleted, 4728/4732 added to group, 4698 scheduled task created, 7045 service installed, 1102 log cleared.</p>
+<p>Other places: browser history and downloads, Recycle Bin, <code>C:\inetpub\logs\LogFiles</code> (web logs), a picture&#x27;s Properties &gt; Details.</p>
+<h2>3. Run the script</h2>
+<p>The script needs <code>CPHarden.ps1</code> and <code>CPConfig.psd1</code> side by side, in <code>C:\cp</code> (not in Downloads).</p>
+<p><b>Getting the kit into the VM from Google Drive</b> (upload <code>USB-KIT.zip</code> to Drive before the day; bring the USB copy as a backup):</p>
+<ul>
+<li class=box><label><input type=checkbox> In the VM, open a private browser window, sign in to Google Drive, download <code>USB-KIT.zip</code>, then close the window so you are not left signed in.</label></li>
+<li class=box><label><input type=checkbox> Open PowerShell with <b>Run as administrator</b> and run these one at a time:</label></li>
+</ul>
+<pre>Expand-Archive &quot;$env:USERPROFILE\Downloads\USB-KIT.zip&quot; C:\cp -Force</pre>
+<pre>Get-ChildItem C:\cp | Unblock-File</pre>
+<pre>cd C:\cp</pre>
+<p>Using the USB instead: copy the files into <code>C:\cp</code>, then run the last two commands. After unzipping you can delete the zip in Downloads (the script lists any <code>.zip</code> or <code>.ps1</code> in user folders as suspicious).</p>
+<ul>
+<li class=box><label><input type=checkbox> Fill in <code>C:\cp\CPConfig.psd1</code> from the README (section 1), then:</label></li>
+</ul>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Audit -OutDir C:\cp\audit</pre>
+<ul>
+<li class=box><label><input type=checkbox> Open <code>C:\cp\audit\report.md</code> in Notepad. <code>FAIL</code> = setting Apply would change. <code>FLAG</code> = you decide. <code>REVIEW</code> = information.</label></li>
+<li class=box><label><input type=checkbox> <b>Read section 16 first</b> (two minutes). It lists what can cost you points.</label></li>
+<li class=box><label><input type=checkbox> <b>Forensics finished?</b> Then run Apply and type <code>YES</code> after checking the KEEPING list it prints:</label></li>
+</ul>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Apply -Step -NoPrompt -OutDir C:\cp\apply</pre>
+<p><code>-Step</code> stops before every section. Check the score (give it 1-2 minutes), then press <b>Enter</b> to run the next section, <b>s</b> to skip it, or <b>q</b> to stop. If points drop, the section you just ran caused it: open <code>C:\cp\apply\step-log.txt</code> to see what it changed.</p>
+<p><b>Reverting a section.</b> With <code>-Step</code>, after each section that changed something the script asks: <b>Enter</b> keeps the changes, <b>u</b> reverts that section. To revert one later:</p>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\apply</pre>
+<p>Pick a number from the list, <code>all</code> (newest first), or <code>q</code>. Use the same <code>-OutDir</code> as the Apply run (<code>C:\cp\cleanup</code> for the cleanup run). Restart afterwards if the section touched features, TLS or SMB.</p>
+<ul>
+<li><b>It puts back:</b> registry, password, lockout, audit and user-rights policy, services, users and group membership, shares, scheduled tasks, startup entries, quarantined files, firewall settings, SMB, Defender settings, event log sizes, removed Windows features, DNS settings, the hosts file and IIS configuration.</li>
+<li><b>It cannot put back:</b> deleted users, changed passwords, uninstalled software and Store apps, killed processes, installed Windows updates, AD Recycle Bin. For those use the VM snapshot.</li>
+<li>The hosts file and IIS configuration are restored as whole files, so reverting an early section also drops later edits to those files. Revert the newest section first when in doubt.</li>
+<li><b>The revert has not been tested on a real machine.</b> Keep the snapshot.</li>
+</ul>
+<ul>
+<li class=box><label><input type=checkbox> Wait 2 minutes. Check the score and penalties. Check the critical services still work.</label></li>
+<li class=box><label><input type=checkbox> Now the cleanup questions (delete users, remove software, move files). Read each one; Enter means No:</label></li>
+</ul>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Apply -Step -ResetPasswords -OutDir C:\cp\cleanup</pre>
+<p>This run goes through <b>every</b> section again, so press <b>s</b> on any section you skipped or had to undo the first time.</p>
+<p><code>-ResetPasswords</code> sets <code>NewPassword</code> on other accounts and asks for each one. Leave it off if the README forbids changing passwords. Write the new password down.</p>
+<ul>
+<li class=box><label><input type=checkbox> Restart once near the end (not before forensics), then check the score again.</label></li>
+</ul>
+<p>Add <code>-SkipFileScan</code> if the file search is too slow.</p>
+<p><b>Honest status:</b> Audit mode has run on Windows 11 and on a Server 2022 member server. <b>Apply mode has never finished a full run.</b> One test on a slow home VM got through users, password and audit policy, user rights, registry, Defender and firewall, then the VM froze during the SMB/features part (cause unknown: the VM or the script). The Domain Controller part has never run, and IIS/FTP have only run in Audit. <b>Take a snapshot before Apply</b>, watch the score after it, and if the machine freezes or the score drops, revert and use the manual checklists.</p>
+<h2>4. If the script will not run</h2>
+<table>
+<tr><th>Problem</th><th>Fix</th></tr>
+<tr><td>&quot;running scripts is disabled&quot;</td><td>Use the <code>powershell -ExecutionPolicy Bypass -File ...</code> form above, or <code>Set-ExecutionPolicy -Scope Process Bypass</code></td></tr>
+<tr><td>&quot;Run this from an ELEVATED PowerShell&quot;</td><td>Right-click PowerShell &gt; Run as administrator</td></tr>
+<tr><td>Red errors but it keeps going</td><td>Normal for items the machine does not have. Read the end of the report</td></tr>
+<tr><td>A line says &quot;... crashed&quot;</td><td>Only that section failed. Do that section by hand below</td></tr>
+<tr><td>It hangs on the file scan</td><td>Ctrl+C, run again with <code>-SkipFileScan</code></td></tr>
+<tr><td>Antivirus blocks it</td><td>Do not turn protection off. Do the steps by hand</td></tr>
+<tr><td>Cannot copy files onto the image</td><td>Do everything by hand, sections 5 to 11</td></tr>
+</table>
+<p>Do all of sections 5 to 11 anyway. The script does not do everything.</p>
+<h2>5. Users and groups</h2>
+<h3>Member server: <code>lusrmgr.msc</code></h3>
+<h3>Domain Controller: <code>dsa.msc</code> (turn on View &gt; Advanced Features, check every folder)</h3>
+<ul>
+<li class=box><label><input type=checkbox> List users: <code>Get-LocalUser</code> (DC: <code>Get-ADUser -Filter * | Select Name,SamAccountName,Enabled</code>)</label></li>
+<li class=box><label><input type=checkbox> Delete or disable users not in the README (forensics first).</label></li>
+<div class=sub><code>Remove-LocalUser name</code> / <code>Remove-ADUser name</code></div>
+<li class=box><label><input type=checkbox> Create users the README asks for.</label></li>
+<div class=sub><code>New-LocalUser name -Password (Read-Host -AsSecureString)</code></div>
+<div class=sub><code>New-ADUser -Name name -SamAccountName name -AccountPassword (Read-Host -AsSecureString) -Enabled $true</code></div>
+<li class=box><label><input type=checkbox> Create groups the README asks for and add the members.</label></li>
+<div class=sub><code>New-LocalGroup sales; Add-LocalGroupMember sales alice</code></div>
+<div class=sub><code>New-ADGroup sales -GroupScope Global; Add-ADGroupMember sales alice</code></div>
+<li class=box><label><input type=checkbox> Administrators group holds only README admins.</label></li>
+<li class=box><label><input type=checkbox> DC: check <b>Domain Admins, Enterprise Admins, Schema Admins, Administrators, Account Operators, Backup Operators, Server Operators, Print Operators, DnsAdmins, Group Policy Creator Owners</b>. Look for nested groups:</label></li>
+<div class=sub><code>Get-ADGroupMember &#x27;Domain Admins&#x27; -Recursive</code></div>
+<div class=sub>Leave the built-in Administrator and the default nested groups.</div>
+<li class=box><label><input type=checkbox> Member server: check <b>Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators</b>.</label></li>
+<li class=box><label><input type=checkbox> Guest disabled. DefaultAccount disabled. Built-in Administrator disabled only if it is not you and the README allows it.</label></li>
+<li class=box><label><input type=checkbox> Never delete or disable: yourself, <code>krbtgt</code> settings, computer accounts ending in <code>$</code>.</label></li>
+<li class=box><label><input type=checkbox> Every user: &quot;Password never expires&quot; off, &quot;Password not required&quot; off, &quot;Reversible encryption&quot; off, &quot;Do not require Kerberos preauthentication&quot; off, &quot;User cannot change password&quot; off.</label></li>
+<div class=sub><code>net user name /passwordreq:yes</code></div>
+<div class=sub><code>Set-LocalUser name -PasswordNeverExpires $false</code></div>
+<li class=box><label><input type=checkbox> Change weak passwords for other users (12+ characters, upper, lower, number, symbol).</label></li>
+<li class=box><label><input type=checkbox> Check user descriptions for passwords written in them.</label></li>
+<li class=box><label><input type=checkbox> DC: look for a user with a logon script or an odd &quot;Member Of&quot;.</label></li>
+</ul>
+<h2>6. Policies</h2>
+<p>Member server: <code>secpol.msc</code>. Domain Controller: <code>gpmc.msc</code> &gt; edit <b>Default Domain Policy</b> (passwords) and <b>Default Domain Controllers Policy</b> (rights, options, audit), then <code>gpupdate /force</code>.</p>
+<p>DC first: <code>New-Item C:\gpo-backup -ItemType Directory -Force; Backup-GPO -All -Path C:\gpo-backup</code></p>
+<h3>6.1 Password and lockout</h3>
+<ul>
+<li class=box><label><input type=checkbox> History <b>24</b></label></li>
+<li class=box><label><input type=checkbox> Maximum age <b>90</b> days (or README)</label></li>
+<li class=box><label><input type=checkbox> Minimum age <b>1</b> day</label></li>
+<li class=box><label><input type=checkbox> Minimum length <b>12</b> (or README)</label></li>
+<li class=box><label><input type=checkbox> Complexity <b>Enabled</b></label></li>
+<li class=box><label><input type=checkbox> Reversible encryption <b>Disabled</b></label></li>
+<li class=box><label><input type=checkbox> Lockout threshold <b>5</b>, duration <b>30</b>, reset <b>30</b></label></li>
+<li class=box><label><input type=checkbox> Allow Administrator account lockout <b>Enabled</b> (if listed)</label></li>
+</ul>
+<p>Command (member server): <code>net accounts /minpwlen:12 /maxpwage:90 /minpwage:1 /uniquepw:24 /lockoutthreshold:5 /lockoutduration:30 /lockoutwindow:30</code></p>
+<p>DC: also check <code>Get-ADFineGrainedPasswordPolicy -Filter *</code> for a planted weak policy.</p>
+<h3>6.2 Audit policy</h3>
+<ul>
+<li class=box><label><input type=checkbox> <code>auditpol /set /category:* /success:enable /failure:enable</code></label></li>
+<li class=box><label><input type=checkbox> &quot;Audit: Force audit policy subcategory settings&quot; = Enabled</label></li>
+</ul>
+<h3>6.3 User rights (Local Policies &gt; User Rights Assignment)</h3>
+<table>
+<tr><th>Right</th><th>Member server</th><th>Domain Controller</th></tr>
+<tr><td>Access this computer from the network</td><td>Administrators, Users</td><td>Administrators, Authenticated Users, Enterprise Domain Controllers</td></tr>
+<tr><td>Allow log on locally</td><td>Administrators, Users</td><td>Administrators</td></tr>
+<tr><td>Allow log on through Remote Desktop</td><td>Administrators, Remote Desktop Users</td><td>Administrators</td></tr>
+<tr><td>Act as part of the operating system / Create a token / Trusted caller / Lock pages</td><td>nobody</td><td>nobody</td></tr>
+<tr><td>Debug programs, Take ownership, Firmware values</td><td>Administrators</td><td>Administrators</td></tr>
+<tr><td>Back up, Restore</td><td>Administrators, Backup Operators</td><td>leave defaults</td></tr>
+<tr><td>Load drivers, Manage security log, Force remote shutdown</td><td>Administrators</td><td>leave defaults</td></tr>
+<tr><td>Deny network / local / RDP log on</td><td>includes Guests</td><td>includes Guests</td></tr>
+</table>
+<p>Remove <b>Everyone, Guests, ANONYMOUS</b> from every &quot;allow&quot; right. Keep LOCAL SERVICE, NETWORK SERVICE, SERVICE and <code>NT SERVICE\...</code>. Look for a planted &quot;Deny ... Users&quot;.</p>
+<h3>6.4 Security options</h3>
+<ul>
+<li class=box><label><input type=checkbox> Accounts: Guest status Disabled; blank passwords console only Enabled</label></li>
+<li class=box><label><input type=checkbox> Interactive logon: Ctrl+Alt+Del required (setting &quot;Do not require&quot; = Disabled)</label></li>
+<li class=box><label><input type=checkbox> Interactive logon: Don&#x27;t display last signed-in = Enabled</label></li>
+<li class=box><label><input type=checkbox> Interactive logon: inactivity limit 900 seconds; message title and text set; cached logons 4</label></li>
+<li class=box><label><input type=checkbox> Network client: sign (always) Enabled; unencrypted password Disabled</label></li>
+<li class=box><label><input type=checkbox> Network server: sign (always) Enabled</label></li>
+<li class=box><label><input type=checkbox> Network access: anonymous SID/name translation Disabled; no anonymous SAM enumeration (both) Enabled; Everyone applies to anonymous Disabled; no stored credentials Enabled</label></li>
+<li class=box><label><input type=checkbox> Network security: no LM hash Enabled; LAN Manager level = NTLMv2 only, refuse LM and NTLM; NTLM minimum security = NTLMv2 + 128-bit (both)</label></li>
+<li class=box><label><input type=checkbox> Shutdown without logon Disabled</label></li>
+<li class=box><label><input type=checkbox> UAC: all on; admins &quot;prompt for consent on secure desktop&quot;; standard users &quot;prompt for credentials&quot;; built-in Administrator approval mode Enabled</label></li>
+<li class=box><label><input type=checkbox> DC: LDAP signing Require; channel binding Always; server operators schedule tasks Disabled; refuse machine password change Disabled; vulnerable Netlogon channel connections Not Defined</label></li>
+</ul>
+<h3>6.5 DC: planted Group Policies</h3>
+<ul>
+<li class=box><label><input type=checkbox> <code>Get-GPO -All | Sort ModificationTime -Descending</code>. Open each one&#x27;s <b>Settings</b> tab. Look for firewall off, Defender off, extra admins, startup or logon scripts.</label></li>
+</ul>
+<h2>7. Defender, firewall, updates</h2>
+<ul>
+<li class=box><label><input type=checkbox> Install Defender if missing: <code>Install-WindowsFeature Windows-Defender</code> (restart later)</label></li>
+<li class=box><label><input type=checkbox> Windows Security: real-time, cloud, sample submission, <b>Tamper Protection</b> all on (Tamper is by hand only)</label></li>
+<li class=box><label><input type=checkbox> Remove exclusions: <code>Get-MpPreference | fl Exclusion*</code></label></li>
+<li class=box><label><input type=checkbox> <code>gpedit.msc</code> &gt; Windows Components &gt; Microsoft Defender Antivirus: &quot;Turn off&quot; = Not configured</label></li>
+<li class=box><label><input type=checkbox> <code>Update-MpSignature; Start-MpScan -ScanType QuickScan; Get-MpThreatDetection</code></label></li>
+<li class=box><label><input type=checkbox> Firewall on for Domain, Private, Public; inbound Block, outbound Allow</label></li>
+<div class=sub><code>Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow</code></div>
+<li class=box><label><input type=checkbox> <code>wf.msc</code>: disable odd inbound rules (programs in Users or Temp, ports 4444, 1337, 31337). On a DC leave AD DS, DNS, Kerberos, Netlogon, DFS rules.</label></li>
+<li class=box><label><input type=checkbox> Server Manager &gt; Local Server &gt; <b>IE Enhanced Security Configuration</b> On for both</label></li>
+<li class=box><label><input type=checkbox> Windows Update: automatic updates on, then <b>install all updates</b> (<code>sconfig</code> option 6, or Settings). Start early.</label></li>
+<li class=box><label><input type=checkbox> SmartScreen on (App &amp; browser control)</label></li>
+</ul>
+<h2>8. Services and features</h2>
+<p><code>services.msc</code>. Stop and set <b>Disabled</b> unless the README needs it:</p>
+<ul>
+<li class=box><label><input type=checkbox> Remote Registry, Telnet, SNMP, SNMP Trap</label></li>
+<li class=box><label><input type=checkbox> SSDP Discovery, UPnP Device Host</label></li>
+<li class=box><label><input type=checkbox> Microsoft FTP Service, World Wide Web Publishing</label></li>
+<li class=box><label><input type=checkbox> Remote Desktop (keep if README needs it)</label></li>
+<li class=box><label><input type=checkbox> Routing and Remote Access, Internet Connection Sharing</label></li>
+<li class=box><label><input type=checkbox> Print Spooler (always on a DC unless it is a print server)</label></li>
+<li class=box><label><input type=checkbox> Xbox services, Simple TCP/IP, WebClient, Media Player sharing, Fax</label></li>
+<li class=box><label><input type=checkbox> OpenSSH Server, TeamViewer, AnyDesk, VNC</label></li>
+<li class=box><label><input type=checkbox> Unknown service running from <code>C:\Users</code>, Temp or ProgramData: investigate</label></li>
+</ul>
+<p>Keep running: Windows Defender, Firewall, Event Log, Windows Update.</p>
+<p><b>Never disable on a DC:</b> NTDS, DNS, Kdc, Netlogon, DFSR, W32Time, ADWS, IsmServ.</p>
+<p>Keep WinRM on servers unless the README says otherwise.</p>
+<p>Features (Server Manager &gt; Remove Roles and Features):</p>
+<ul>
+<li class=box><label><input type=checkbox> SMB 1.0, Telnet Client, TFTP Client, PowerShell 2.0, SNMP, Simple TCP/IP</label></li>
+<li class=box><label><input type=checkbox> <code>Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force</code></label></li>
+<li class=box><label><input type=checkbox> Roles the README does not need (check carefully before removing any role)</label></li>
+</ul>
+<h2>9. Server roles (harden what the README needs; do not remove it)</h2>
+<h3>Active Directory</h3>
+<ul>
+<li class=box><label><input type=checkbox> Enable AD Recycle Bin (dsac.exe)</label></li>
+<li class=box><label><input type=checkbox> Only DCs trusted for delegation: <code>Get-ADComputer -Filter &#x27;TrustedForDelegation -eq $true&#x27;</code>; check users too</label></li>
+<li class=box><label><input type=checkbox> Scripts in <code>C:\Windows\SYSVOL\domain\scripts</code> and each policy&#x27;s Scripts folder</label></li>
+<li class=box><label><input type=checkbox> Machine account quota 0 (optional)</label></li>
+<li class=box><label><input type=checkbox> <code>dcdiag /q</code> shows nothing</label></li>
+</ul>
+<h3>DNS (<code>dnsmgmt.msc</code>)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Each zone: dynamic updates <b>Secure only</b>; zone transfers off (unless a secondary is listed)</label></li>
+<li class=box><label><input type=checkbox> Look for odd records pointing real websites at strange addresses</label></li>
+<li class=box><label><input type=checkbox> Check forwarders</label></li>
+</ul>
+<h3>IIS web (<code>inetmgr</code>)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Directory browsing off (server and each site)</label></li>
+<li class=box><label><input type=checkbox> Remove X-Powered-By header</label></li>
+<li class=box><label><input type=checkbox> Basic authentication off (unless needed with HTTPS)</label></li>
+<li class=box><label><input type=checkbox> Logging on</label></li>
+<li class=box><label><input type=checkbox> App pools run as ApplicationPoolIdentity, not LocalSystem</label></li>
+<li class=box><label><input type=checkbox> Web shells in <code>C:\inetpub\wwwroot</code> (strange .aspx/.asp/.php)</label></li>
+<li class=box><label><input type=checkbox> Users and Everyone have no write access to the site folder</label></li>
+<li class=box><label><input type=checkbox> WebDAV off</label></li>
+</ul>
+<h3>FTP</h3>
+<ul>
+<li class=box><label><input type=checkbox> Anonymous authentication off</label></li>
+<li class=box><label><input type=checkbox> Authorization rules: no anonymous or all-users write</label></li>
+<li class=box><label><input type=checkbox> Require SSL (if a certificate exists), user isolation, logging</label></li>
+<li class=box><label><input type=checkbox> Look through the FTP root folder for prohibited files</label></li>
+</ul>
+<h3>File shares (<code>fsmgmt.msc</code>)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Remove shares the README does not mention (not ADMIN$, C$, IPC$, NETLOGON, SYSVOL)</label></li>
+<li class=box><label><input type=checkbox> No Everyone Full/Change on share or NTFS permissions</label></li>
+</ul>
+<h3>DHCP (<code>dhcpmgmt.msc</code>)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Audit logging on; scope options 003 (router) and 006 (DNS) correct; reservations expected</label></li>
+</ul>
+<h3>Remote Desktop (if required)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Network Level Authentication on; only correct users in Remote Desktop Users</label></li>
+</ul>
+<h3>SSL/TLS (servers)</h3>
+<ul>
+<li class=box><label><input type=checkbox> SSL 2.0, 3.0, TLS 1.0, 1.1 disabled under <code>HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols</code> (script does this)</label></li>
+</ul>
+<h2>10. Software, files, backdoors</h2>
+<h3>Software (<code>appwiz.cpl</code>, sort by Installed On)</h3>
+<ul>
+<li class=box><label><input type=checkbox> Hacking: Wireshark, Npcap, Nmap, Cain, John, Hashcat, Ophcrack, Metasploit, keyloggers, Cheat Engine</label></li>
+<li class=box><label><input type=checkbox> Games: Steam, Epic, Minecraft, Roblox, Solitaire</label></li>
+<li class=box><label><input type=checkbox> File sharing: uTorrent, BitTorrent, qBittorrent, Vuze, FrostWire</label></li>
+<li class=box><label><input type=checkbox> Remote control: TeamViewer, AnyDesk, VNC, RustDesk</label></li>
+<li class=box><label><input type=checkbox> Media servers or web servers you did not expect (Jellyfin, Plex, HFS, XAMPP)</label></li>
+<li class=box><label><input type=checkbox> Update required software (browser, Notepad++, 7-Zip, etc.)</label></li>
+</ul>
+<h3>Files (Explorer &gt; View &gt; Hidden items and File name extensions)</h3>
+<ul>
+<li class=box><label><input type=checkbox> <code>Get-ChildItem C:\Users -Recurse -Force -Include *.mp3,*.mp4,*.wav,*.avi,*.mkv,*.mov,*.torrent -EA 0</code></label></li>
+<li class=box><label><input type=checkbox> Password lists, credit card or SSN files, packet captures</label></li>
+<li class=box><label><input type=checkbox> Portable tools in Downloads, Desktop, Public, Temp, <code>C:\</code> (nc.exe, mimikatz)</label></li>
+<li class=box><label><input type=checkbox> Look in odd folders on <code>C:\</code> and other drives</label></li>
+<li class=box><label><input type=checkbox> Empty Recycle Bin <b>after</b> forensics</label></li>
+</ul>
+<h3>Backdoors</h3>
+<ul>
+<li class=box><label><input type=checkbox> Task Scheduler (<code>taskschd.msc</code>): check the Actions of every non-Microsoft task</label></li>
+<li class=box><label><input type=checkbox> Startup: Task Manager &gt; Startup, <code>shell:startup</code>, <code>shell:common startup</code></label></li>
+<li class=box><label><input type=checkbox> Run keys: <code>Get-CimInstance Win32_StartupCommand | fl Name,Command,Location</code></label></li>
+<li class=box><label><input type=checkbox> Services: <code>Get-CimInstance Win32_Service | ? PathName -match &#x27;Users|Temp|ProgramData|nc\.exe|powershell&#x27; | fl Name,PathName</code></label></li>
+<li class=box><label><input type=checkbox> Listening ports: <code>netstat -abno</code></label></li>
+<li class=box><label><input type=checkbox> Sticky keys: <code>Get-ChildItem &#x27;HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options&#x27; | ? { $_.GetValue(&#x27;Debugger&#x27;) }</code>; <code>sfc /scannow</code></label></li>
+<li class=box><label><input type=checkbox> Hosts file: <code>notepad C:\Windows\System32\drivers\etc\hosts</code></label></li>
+<li class=box><label><input type=checkbox> WMI persistence: <code>Get-CimInstance -Namespace root\subscription -ClassName __EventConsumer</code> (SCM Event Log Consumer is normal)</label></li>
+<li class=box><label><input type=checkbox> PowerShell profiles: <code>$PROFILE | fl *</code> and check those files</label></li>
+<li class=box><label><input type=checkbox> Red flags: <code>-enc</code>, <code>-WindowStyle Hidden</code>, nc, mshta, .vbs/.bat/.ps1 in Public or Temp</label></li>
+</ul>
+<h2>11. Browsers and other settings</h2>
+<ul>
+<li class=box><label><input type=checkbox> Edge/Chrome/Firefox: updated, SmartScreen or Safe Browsing on, pop-ups blocked, no saved passwords, no odd extensions or homepage</label></li>
+<li class=box><label><input type=checkbox> AutoPlay off; screen saver 10 minutes with password</label></li>
+<li class=box><label><input type=checkbox> LLMNR off; NetBIOS over TCP/IP off (not on a DC unless safe)</label></li>
+<li class=box><label><input type=checkbox> WDigest off</label></li>
+<li class=box><label><input type=checkbox> PowerShell script block and module logging on</label></li>
+<li class=box><label><input type=checkbox> PrintNightmare: Point and Print shows warnings; only admins install drivers</label></li>
+<li class=box><label><input type=checkbox> Remote Assistance off</label></li>
+<li class=box><label><input type=checkbox> Do <b>not</b> turn on BitLocker</label></li>
+</ul>
+<h2>12. Hunting for the last points</h2>
+<ol>
+<li>Read the README again, line by line. Each sentence may be a scored item.</li>
+<li>Re-check users and every group, including nested groups.</li>
+<li>Sort installed programs by date; anything added recently is suspect.</li>
+<li>Check other user profiles&#x27; Desktop, Documents, Downloads, Music.</li>
+<li>Run Audit again and read every FLAG and REVIEW.</li>
+<li>Check updates for Windows <b>and</b> third-party programs.</li>
+<li>Re-check scheduled tasks, shares, and startup items.</li>
+<li>Run a full Defender scan.</li>
+<li>DC: read every GPO.</li>
+<li>Check README services are set to Automatic and running.</li>
+</ol>
+<h2>13. Something broke</h2>
+<table>
+<tr><th>Symptom</th><th>Fix</th></tr>
+<tr><td>Score dropped after Apply</td><td>Look at penalties. Start the named service or restore the user. See <code>report.md</code> FIXED lines</td></tr>
+<tr><td>Undo one section of the script</td><td><code>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\apply</code></td></tr>
+<tr><td><code>-Revert</code> fails or finds nothing (registry and services only)</td><td><code>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Undo C:\cp\apply\undo.csv</code></td></tr>
+<tr><td>A needed service is off</td><td><code>Set-Service NAME -StartupType Automatic; Start-Service NAME</code></td></tr>
+<tr><td>FTP or web feature was removed</td><td>Server Manager &gt; Add Roles and Features</td></tr>
+<tr><td>Restore password/rights policy</td><td><code>secedit /configure /db C:\cp\r.sdb /cfg C:\cp\apply\backup-secpol.inf</code></td></tr>
+<tr><td>Restore audit policy</td><td><code>auditpol /restore /file:C:\cp\apply\backup-auditpol.csv</code></td></tr>
+<tr><td>Shares or old clients cannot connect</td><td><code>Set-SmbServerConfiguration -EncryptData $false -RejectUnencryptedAccess $false -Force</code></td></tr>
+<tr><td>Website or RDP fails after restart</td><td>Set <code>Enabled</code> to 1 for TLS 1.0/1.1 under SCHANNEL, restart</td></tr>
+<tr><td>Scoring report stops updating</td><td>Check internet, firewall outbound = Allow, then undo TLS changes</td></tr>
+<tr><td>Locked out after Remote Desktop change</td><td>Use the VM console window</td></tr>
+<tr><td>DC logons fail after GPO edit</td><td><code>Restore-GPO -Name &#x27;Default Domain Controllers Policy&#x27; -Path C:\gpo-backup</code></td></tr>
+</table>
+<p><code>-Revert</code> (section 3) is the main way back. <code>-Undo</code> restores only registry values and service start types.</p>
+<h2>14. How the script works</h2>
+<ul>
+<li><b>Audit</b> (default) checks and reports. It does not change system settings; it only writes reports in the output folder.</li>
+<li><b>Apply</b> first backs up security policy, audit policy, registry areas and service states, then fixes settings. You type <code>YES</code> to start.</li>
+<li><code>-NoPrompt</code>: safe fixes only, no cleanup questions.</li>
+<li>Without <code>-NoPrompt</code>: asks y/N before deleting users, removing software or shares, moving files. Default is No. Files are moved to <code>C:\CPQuarantine</code>.</li>
+<li><b>Without asking</b>, Apply changes: password, lockout, audit and rights policy; many registry settings; old TLS; Defender settings and exclusions; firewall profiles; SMB; unneeded features (including IIS FTP if not required); risky services; debugger hijacks; some account flags; disables Guest.</li>
+<li>Output: <code>report.md</code> (to do list), <code>results.csv</code>, <code>transcript.txt</code>, <code>forensics-dump.txt</code>, <code>installed-software.csv</code>, <code>candidate-files.csv</code> (not with <code>-SkipFileScan</code>).</li>
+<li>Switches: <code>-Mode Audit|Apply</code>, <code>-NoPrompt</code>, <code>-ResetPasswords</code>, <code>-SkipFileScan</code>, <code>-OutDir</code>, <code>-ConfigPath</code>, <code>-Undo</code>, <code>-Revert</code>.</li>
+</ul>
+<p><b>It does not:</b> answer forensics, read the README, update programs, turn on Tamper Protection, create groups, fix DHCP settings, edit Group Policy objects (so a GPO can override it on a DC), or recognise every bad program.</p>
+<h2>15. Final checks</h2>
+<ul>
+<li class=box><label><input type=checkbox> Every README service works (<code>nslookup</code> your domain, open the website, connect to FTP or the share)</label></li>
+<li class=box><label><input type=checkbox> You can still log in and open an admin PowerShell</label></li>
+<li class=box><label><input type=checkbox> No penalties on the Scoring Report</label></li>
+<li class=box><label><input type=checkbox> Forensics files saved</label></li>
+<li class=box><label><input type=checkbox> All users and admins match the README</label></li>
+<li class=box><label><input type=checkbox> Restarted if updates or features needed it, then checked the score again</label></li>
+</ul>
+<h2>16. Quirks and things that can break</h2>
+<h3>Before you run Apply</h3>
+<ul>
+<li><b>Apply has never finished a full run.</b> One test on a slow VM froze during the Features/SMB section (cause unknown). The DC part has never run; IIS and FTP have only run in Audit. The portable-tool, deny-rights, module-logging and unpause fixes have only been tested with fake data.</li>
+<li><b>If it freezes:</b> wait 5 minutes, then revert the snapshot. Run again with <code>-Step</code> and press <b>s</b> on that section.</li>
+<li><b>Use a new <code>-OutDir</code> for every Apply run.</b> Reusing one overwrites <code>undo.csv</code> and the backups, so you lose the original values.</li>
+<li><b>Re-unzipping overwrites <code>CPConfig.psd1</code>.</b> Save your filled-in copy somewhere else first.</li>
+<li><b>Empty or misspelled names in the config:</b> no user add, delete or admin questions, or the wrong ones. Check the KEEPING and user lists before typing <code>YES</code>.</li>
+</ul>
+<h3>What Apply changes without asking (even with <code>-NoPrompt</code>)</h3>
+<table>
+<tr><th>Change</th><th>What can break</th><th>Fix</th></tr>
+<tr><td>Turns off RDP if <code>AllowRDP</code> is false</td><td>Remote Desktop stops</td><td>Set <code>AllowRDP = $true</code> before running</td></tr>
+<tr><td>Disables services not in <code>CriticalServices</code> (web, FTP, SSH, Print Spooler, Bluetooth and more)</td><td>A README service stops</td><td>List it in the config; or <code>Set-Service NAME -StartupType Automatic; Start-Service NAME</code></td></tr>
+<tr><td>Removes the IIS FTP feature (unless FTP is required), Telnet, SNMP, SMB1, OpenSSH Server</td><td>A needed feature is gone</td><td>Server Manager &gt; Add Roles and Features</td></tr>
+<tr><td>SMB encryption and signing required</td><td>Old clients cannot open shares</td><td>Section 13</td></tr>
+<tr><td>Turns off TLS 1.0 and 1.1 (after restart)</td><td>Old website, FTP or RDP clients fail</td><td>Section 13</td></tr>
+<tr><td>Password, lockout and banner values are fixed (12 characters, 90 days, &quot;Authorized Use Only&quot;)</td><td>README asks for different values</td><td>Set the README values again <b>after</b> Apply</td></tr>
+<tr><td>Removes all Defender exclusions</td><td>A README-required exclusion is gone</td><td>Add it back in Windows Security</td></tr>
+<tr><td>Firewall blocks inbound unless a rule allows it</td><td>A service with no rule is unreachable</td><td>Add an allow rule for its port</td></tr>
+<tr><td>Removes &quot;Deny log on&quot; entries for normal groups and README users</td><td>README wanted one of them</td><td>Add it back in <code>secpol.msc</code></td></tr>
+</table>
+<h3>Cleanup questions (without <code>-NoPrompt</code>)</h3>
+<ul>
+<li><b>Never say y to anything named CyberPatriot, CCS or VMware</b> (services, tasks, startup entries, firewall rules, files). That is the scoring client and the VM tools.</li>
+<li>It asks about <b>every</b> non-Microsoft scheduled task and startup entry, including harmless ones. Read the command first.</li>
+<li><b>Deleting a user cannot be undone.</b> Forensics first.</li>
+<li>&quot;Move ALL media files&quot; moves every one, including any the README allows. It only prints the first 40, so check <code>candidate-files.csv</code> for the rest.</li>
+<li>Saying y to &quot;Revoke Everyone&quot; leaves <b>Authenticated Users with Read only</b>. If the README needs write access, grant it again.</li>
+<li>To keep a share but fix its permissions, answer <b>n</b> to &quot;Remove share&quot;, then answer the revoke question.</li>
+<li>An uninstall may open a window you must click through, and can say FIXED even if it failed. Check <code>appwiz.cpl</code>.</li>
+<li>Portable tools are matched by name. A README-allowed tool (for example PsExec or ProcDump) can show up.</li>
+<li><b>Restore a quarantined file:</b> it is in <code>C:\CPQuarantine</code> with 7 extra characters in front of its name. Its old path is in <code>candidate-files.csv</code>.</li>
+</ul>
+<h3>Reading the results</h3>
+<ul>
+<li><b>FIXED means &quot;tried&quot;.</b> Some services, features, users and uninstalls report FIXED even when the change failed. Check anything that matters.</li>
+<li>A new or created user needs <code>NewPassword</code> to be 12+ characters and complex, or creation and reset fail.</li>
+<li>A user right that <b>nobody</b> holds can print a red <code>Compare-Object</code> error and still show PASS. Check it in <code>secpol.msc</code>.</li>
+<li>Unwanted-software flags match parts of names (for example <code>abel</code> also matches &quot;Label&quot;). Check before removing.</li>
+<li><b>WinSCP, browsers, Notepad++, LibreOffice:</b> update them. Do not remove them unless the README says so.</li>
+<li>The report lists only the first 150 files and cleanup asks about the first 120 non-media files. The full list is <code>candidate-files.csv</code>.</li>
+<li><code>forensics-dump.txt</code> is limited: on a DC it does <b>not</b> list domain users or groups (use <code>Get-ADUser</code> and <code>Get-ADGroupMember</code>), and it only checks the first 5000 files for hidden streams.</li>
+<li>The tool search adds about a minute or more. <code>-SkipFileScan</code> skips it too.</li>
+<li>A Group Policy can override settings the script made. On a DC, check <code>gpmc.msc</code>, then <code>gpupdate /force</code>.</li>
+<li><code>-Undo</code> restores registry values and service startup types only. Use <code>-Revert</code> for the rest.</li>
+<li><code>-Revert</code> reads settings before and after each section. That makes Apply slower, and anything else that changes during a section (Windows Update, you editing by hand) is recorded as part of it.</li>
+<li>A line starting <code>FAILED</code> during a revert means that item is still changed: fix it by hand or use the snapshot.</li>
+</ul>
+<h2>17. What the script does not fully cover</h2>
+<p>Do these by hand.</p>
+<ul>
+<li class=box><label><input type=checkbox> <b>Update programs</b> (browser, Notepad++, WinSCP, LibreOffice and anything the README names).</label></li>
+<li class=box><label><input type=checkbox> <b>Passwords written inside files</b> (the script only matches file names):</label></li>
+</ul>
+<pre>Get-ChildItem C:\Users,C:\inetpub,C:\ProgramData -Recurse -File -Force -Include *.txt,*.csv,*.ini,*.config,*.ps1,*.bat -EA 0 | Select-String -Pattern &#x27;password|passwd|pwd&#x27; -List | Select-Object Path</pre>
+<ul>
+<li class=box><label><input type=checkbox> <b>Share and folder permissions</b> (the script only catches &quot;Everyone&quot;):</label></li>
+</ul>
+<pre>Get-SmbShare | ForEach-Object { &quot;--- $($_.Name) $($_.Path)&quot;; Get-SmbShareAccess $_.Name | Format-Table AccountName,AccessRight; if ($_.Path) { icacls $_.Path } }</pre>
+<ul>
+<li class=box><label><input type=checkbox> <b>Netcat or other backdoors</b> that are renamed: check listening ports, tasks, services and Run keys (section 10).</label></li>
+<li class=box><label><input type=checkbox> Tamper Protection, DC Group Policy settings, DNS records, DHCP options, IIS request filtering, FTP authorization rules.</label></li>
+<li class=box><label><input type=checkbox> Creating the groups the README asks for.</label></li>
+<li class=box><label><input type=checkbox> Forensics answers. The script only collects evidence.</label></li>
+<li class=box><label><input type=checkbox> The <code>README.pdf</code> in the study files is a Cisco router cheat sheet. It is <b>not</b> the competition README; read the one on the image.</label></li>
+</ul>
+<h2>18. Linux images (not covered by the script)</h2>
+<p>The practice answer keys also had Linux Mint 21 and Debian 12 images. <code>CPHarden.ps1</code> is Windows only. These commands are general and <b>untested</b>. Do forensics first.</p>
+<table>
+<tr><th>Task</th><th>Command</th></tr>
+<tr><td>Firewall</td><td><code>sudo apt install ufw; sudo ufw enable</code></td></tr>
+<tr><td>Updates</td><td><code>sudo apt update &amp;&amp; sudo apt upgrade</code> (also turn on automatic and security updates)</td></tr>
+<tr><td>Remove tools and games</td><td><code>sudo apt purge nmap ophcrack ettercap-common freeciv*</code></td></tr>
+<tr><td>Stop unneeded servers</td><td><code>sudo systemctl disable --now apache2 vsftpd</code></td></tr>
+<tr><td>SSH</td><td>In <code>/etc/ssh/sshd_config</code>: <code>PermitRootLogin no</code>, <code>PermitEmptyPasswords no</code>, then <code>sudo systemctl restart ssh</code></td></tr>
+<tr><td>Password age</td><td>In <code>/etc/login.defs</code>: <code>PASS_MIN_DAYS 1</code>, <code>PASS_MAX_DAYS 90</code></td></tr>
+<tr><td>Password length</td><td><code>sudo apt install libpam-pwquality</code>, then <code>minlen = 12</code> in <code>/etc/security/pwquality.conf</code></td></tr>
+<tr><td>Delete / create user</td><td><code>sudo deluser name</code> / <code>sudo adduser name</code></td></tr>
+<tr><td>Admin rights</td><td><code>sudo usermod -aG sudo name</code> / <code>sudo gpasswd -d name sudo</code></td></tr>
+<tr><td>Change password</td><td><code>sudo passwd name</code>; force change at next login: <code>sudo chage -d 0 name</code></td></tr>
+<tr><td>Media files</td><td><code>sudo find /home -iname &#x27;*.mp3&#x27;</code></td></tr>
+<tr><td>Guest login (LightDM)</td><td><code>allow-guest=false</code> under <code>[Seat:*]</code> in <code>/etc/lightdm/lightdm.conf</code></td></tr>
+<tr><td>Browser</td><td>Update it and block pop-ups</td></tr>
+</table>
