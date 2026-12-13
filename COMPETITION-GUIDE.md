@@ -1,4 +1,4 @@
-# CyberPatriot Windows Server 2022 competition guide
+# CyberPatriot Windows competition guide (Server 2022, Windows 10 and 11)
 
 Written so you can follow it even if you have never done this before. Work from top to bottom and tick each box. Refresh the Scoring Report often.
 All commands go in **PowerShell run as Administrator** unless a step says otherwise.
@@ -130,6 +130,28 @@ The README always wins over this guide.
 | `2` | Domain Controller | `dsa.msc` | `gpmc.msc` |
 | `3` | Member or standalone server | `lusrmgr.msc` | `secpol.msc` |
 | `1` | Windows 10 or 11 | `lusrmgr.msc` | `secpol.msc` |
+
+### On Windows 10 or 11, read this
+The click paths in this guide are written for Server 2022. Users, policies, services, files and backdoors work the same way. Use this table where they differ. Skip the Domain Controller parts.
+
+| Guide says | On Windows 10 or 11 do this |
+|---|---|
+| Server Manager, `Get-WindowsFeature`, `Install-WindowsFeature` (7.1, 8.3, section 9) | These do not exist. Use the commands under this table |
+| Server roles (section 9) | Only 9.3 to 9.5 and 9.7 apply, and only if the README lists a website, FTP, shares or Remote Desktop |
+| Windows Update (7.8) | Windows 11: Settings > Windows Update. Windows 10: Settings > Update & Security |
+| Optional features (8.4) | Windows 11: Settings > System > Optional features. Windows 10: Settings > Apps > Optional features |
+| Remote Desktop (9.7) | Settings > System > Remote Desktop |
+| Uninstall programs (10.1) | `appwiz.cpl`, and also Settings > Apps > Installed apps |
+| IE Enhanced Security (7.9) | Not there. Skip it |
+| `lusrmgr.msc`, `secpol.msc`, `gpedit.msc` | Missing on Home editions. Use the typed commands |
+
+Remove old features (instead of 8.3): press Windows+R, type `optionalfeatures`, and untick SMB 1.0, Telnet Client, TFTP Client, Windows PowerShell 2.0 and Simple TCPIP services. Or type:
+
+```powershell
+Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol,TelnetClient,TFTP,MicrosoftWindowsPowerShellV2Root -NoRestart
+```
+
+An "unknown feature" error means this version of Windows does not have it.
 
 - [ ] If the VM software allows snapshots, take one now (VMware: **VM > Snapshot > Take Snapshot**). Ask your coach if you are not sure it is allowed.
 
@@ -1063,8 +1085,8 @@ Test the website or Remote Desktop afterwards. If one stops working, set `Enable
 
 | Type | Names to look for |
 |---|---|
-| Hacking | Wireshark, Npcap, WinPcap, Nmap, Cain, John the Ripper, Hashcat, Ophcrack, Metasploit, keyloggers, Cheat Engine |
-| Games | Steam, Epic, Minecraft, Roblox, Solitaire |
+| Hacking | Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine |
+| Games | Steam, Epic, Minecraft, Roblox, Solitaire, Minesweeper, Space Cadet Pinball |
 | File sharing | uTorrent, BitTorrent, qBittorrent, Vuze, FrostWire |
 | Remote control | TeamViewer, AnyDesk, VNC, RustDesk |
 | Unexpected servers | Jellyfin, Plex, HFS, XAMPP |
@@ -1072,12 +1094,14 @@ Test the website or Remote Desktop afterwards. If one stops working, set `Enable
 Store apps and games:
 
 ```powershell
-Get-AppxPackage -AllUsers | Where-Object Name -match 'Solitaire|Xbox|Candy|Roblox|Spotify|TikTok|Netflix' | Format-Table Name
+Get-AppxPackage -AllUsers | Where-Object Name -match 'Solitaire|Minesweeper|Pinball|Xbox|Candy|Roblox|Spotify|TikTok|Netflix' | Format-Table Name
 ```
 
 ```powershell
 Get-AppxPackage -AllUsers *Solitaire* | Remove-AppxPackage -AllUsers
 ```
+
+Some games and tools are only a folder or a zip file and never show in this list. Search for them in 10.3.
 
 Keep anything the README requires.
 
@@ -1086,6 +1110,9 @@ Keep anything the README requires.
 - **Firefox:** menu (three lines) > Help > About Firefox.
 - **Chrome:** three dots > Help > About Google Chrome.
 - **Notepad++:** the **?** menu > Update Notepad++.
+- **LibreOffice:** Help > Check for Updates.
+- **WinSCP:** Help > Check for Updates.
+- **OpenRocket or any other program:** get the newest installer from its maker's website.
 - **Others:** download the newest version from the maker's own website and run it. Do **not** uninstall a required program.
 
 ### 10.3 Prohibited files
@@ -1110,8 +1137,19 @@ Get-ChildItem C:\Users -Recurse -Force -File -Include *password*,*.pcap,*.pcapng
 ```
 
 5. Look for hacking tools that are just a file (nc.exe, mimikatz) in Downloads, Desktop, `C:\Users\Public`, `C:\Temp` and `C:\`.
-6. Look for odd folders on `C:\` and other drives.
-7. After forensics: right-click **Recycle Bin** > **Empty Recycle Bin**.
+6. Look for odd folders on `C:\` and other drives, including `C:\ProgramData`.
+7. Hacking tools and games often sit in a zip file or a loose program. Find them and read the names:
+
+```powershell
+Get-ChildItem C:\Users,C:\Temp,C:\ProgramData,C:\inetpub -Recurse -Force -File -Include *.zip,*.7z,*.rar,*.tar,*.gz,*.exe,*.msi,*.jar -EA 0 | Where-Object FullName -notmatch 'Microsoft|Windows Defender|Package Cache' | Select-Object FullName
+```
+
+8. Text files with passwords written inside them:
+
+```powershell
+Get-ChildItem C:\Users,C:\inetpub,C:\ProgramData -Recurse -File -Force -Include *.txt,*.csv,*.ini,*.config -EA 0 | Select-String -Pattern 'password|passwd|pwd' -List | Select-Object Path
+```
+9. After forensics: right-click **Recycle Bin** > **Empty Recycle Bin**.
 
 ### 10.4 Backdoors: things that start by themselves
 - [ ] Done
@@ -1353,6 +1391,7 @@ The practice answer keys also had Linux Mint 21 and Debian 12 images. `CPHarden.
 |---|---|
 | Firewall | `sudo apt install ufw; sudo ufw enable` |
 | Updates | `sudo apt update && sudo apt upgrade` (also turn on automatic and security updates) |
+| Automatic security updates | `sudo apt install unattended-upgrades; sudo dpkg-reconfigure -plow unattended-upgrades` (Mint: Update Manager > Edit > Preferences) |
 | Remove tools and games | `sudo apt purge nmap ophcrack ettercap-common freeciv*` |
 | Stop unneeded servers | `sudo systemctl disable --now apache2 vsftpd` |
 | SSH | In `/etc/ssh/sshd_config`: `PermitRootLogin no`, `PermitEmptyPasswords no`, then `sudo systemctl restart ssh` |

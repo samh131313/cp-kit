@@ -3,7 +3,7 @@ h2{border-bottom:2px solid #246;padding-bottom:3px;margin-top:30px}
 code,pre{font-family:Consolas,monospace;background:#f1f3f5;border-radius:3px}
 code{padding:0 3px}pre{padding:10px;white-space:pre-wrap}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top}
-li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{color:#888}</style><h1>CyberPatriot Windows Server 2022 competition guide</h1>
+li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{color:#888}</style><h1>CyberPatriot Windows competition guide (Server 2022, Windows 10 and 11)</h1>
 <p>Written so you can follow it even if you have never done this before. Work from top to bottom and tick each box. Refresh the Scoring Report often.</p>
 <p>All commands go in <b>PowerShell run as Administrator</b> unless a step says otherwise.</p>
 <h2>Contents</h2>
@@ -132,6 +132,22 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td><code>3</code></td><td>Member or standalone server</td><td><code>lusrmgr.msc</code></td><td><code>secpol.msc</code></td></tr>
 <tr><td><code>1</code></td><td>Windows 10 or 11</td><td><code>lusrmgr.msc</code></td><td><code>secpol.msc</code></td></tr>
 </table>
+<h3>On Windows 10 or 11, read this</h3>
+<p>The click paths in this guide are written for Server 2022. Users, policies, services, files and backdoors work the same way. Use this table where they differ. Skip the Domain Controller parts.</p>
+<table>
+<tr><th>Guide says</th><th>On Windows 10 or 11 do this</th></tr>
+<tr><td>Server Manager, <code>Get-WindowsFeature</code>, <code>Install-WindowsFeature</code> (7.1, 8.3, section 9)</td><td>These do not exist. Use the commands under this table</td></tr>
+<tr><td>Server roles (section 9)</td><td>Only 9.3 to 9.5 and 9.7 apply, and only if the README lists a website, FTP, shares or Remote Desktop</td></tr>
+<tr><td>Windows Update (7.8)</td><td>Windows 11: Settings &gt; Windows Update. Windows 10: Settings &gt; Update &amp; Security</td></tr>
+<tr><td>Optional features (8.4)</td><td>Windows 11: Settings &gt; System &gt; Optional features. Windows 10: Settings &gt; Apps &gt; Optional features</td></tr>
+<tr><td>Remote Desktop (9.7)</td><td>Settings &gt; System &gt; Remote Desktop</td></tr>
+<tr><td>Uninstall programs (10.1)</td><td><code>appwiz.cpl</code>, and also Settings &gt; Apps &gt; Installed apps</td></tr>
+<tr><td>IE Enhanced Security (7.9)</td><td>Not there. Skip it</td></tr>
+<tr><td><code>lusrmgr.msc</code>, <code>secpol.msc</code>, <code>gpedit.msc</code></td><td>Missing on Home editions. Use the typed commands</td></tr>
+</table>
+<p>Remove old features (instead of 8.3): press Windows+R, type <code>optionalfeatures</code>, and untick SMB 1.0, Telnet Client, TFTP Client, Windows PowerShell 2.0 and Simple TCPIP services. Or type:</p>
+<pre>Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol,TelnetClient,TFTP,MicrosoftWindowsPowerShellV2Root -NoRestart</pre>
+<p>An &quot;unknown feature&quot; error means this version of Windows does not have it.</p>
 <ul>
 <li class=box><label><input type=checkbox> If the VM software allows snapshots, take one now (VMware: <b>VM &gt; Snapshot &gt; Take Snapshot</b>). Ask your coach if you are not sure it is allowed.</label></li>
 </ul>
@@ -835,15 +851,16 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 </ol>
 <table>
 <tr><th>Type</th><th>Names to look for</th></tr>
-<tr><td>Hacking</td><td>Wireshark, Npcap, WinPcap, Nmap, Cain, John the Ripper, Hashcat, Ophcrack, Metasploit, keyloggers, Cheat Engine</td></tr>
-<tr><td>Games</td><td>Steam, Epic, Minecraft, Roblox, Solitaire</td></tr>
+<tr><td>Hacking</td><td>Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine</td></tr>
+<tr><td>Games</td><td>Steam, Epic, Minecraft, Roblox, Solitaire, Minesweeper, Space Cadet Pinball</td></tr>
 <tr><td>File sharing</td><td>uTorrent, BitTorrent, qBittorrent, Vuze, FrostWire</td></tr>
 <tr><td>Remote control</td><td>TeamViewer, AnyDesk, VNC, RustDesk</td></tr>
 <tr><td>Unexpected servers</td><td>Jellyfin, Plex, HFS, XAMPP</td></tr>
 </table>
 <p>Store apps and games:</p>
-<pre>Get-AppxPackage -AllUsers | Where-Object Name -match &#x27;Solitaire|Xbox|Candy|Roblox|Spotify|TikTok|Netflix&#x27; | Format-Table Name</pre>
+<pre>Get-AppxPackage -AllUsers | Where-Object Name -match &#x27;Solitaire|Minesweeper|Pinball|Xbox|Candy|Roblox|Spotify|TikTok|Netflix&#x27; | Format-Table Name</pre>
 <pre>Get-AppxPackage -AllUsers *Solitaire* | Remove-AppxPackage -AllUsers</pre>
+<p>Some games and tools are only a folder or a zip file and never show in this list. Search for them in 10.3.</p>
 <p>Keep anything the README requires.</p>
 <h3>10.2 Update required programs</h3>
 <ul>
@@ -851,6 +868,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li><b>Firefox:</b> menu (three lines) &gt; Help &gt; About Firefox.</li>
 <li><b>Chrome:</b> three dots &gt; Help &gt; About Google Chrome.</li>
 <li><b>Notepad++:</b> the <b>?</b> menu &gt; Update Notepad++.</li>
+<li><b>LibreOffice:</b> Help &gt; Check for Updates.</li>
+<li><b>WinSCP:</b> Help &gt; Check for Updates.</li>
+<li><b>OpenRocket or any other program:</b> get the newest installer from its maker&#x27;s website.</li>
 <li><b>Others:</b> download the newest version from the maker&#x27;s own website and run it. Do <b>not</b> uninstall a required program.</li>
 </ul>
 <h3>10.3 Prohibited files</h3>
@@ -872,7 +892,15 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <pre>Get-ChildItem C:\Users -Recurse -Force -File -Include *password*,*.pcap,*.pcapng,*credit*,*ssn* -EA 0 | Select-Object FullName</pre>
 <ol start=5>
 <li>Look for hacking tools that are just a file (nc.exe, mimikatz) in Downloads, Desktop, <code>C:\Users\Public</code>, <code>C:\Temp</code> and <code>C:\</code>.</li>
-<li>Look for odd folders on <code>C:\</code> and other drives.</li>
+<li>Look for odd folders on <code>C:\</code> and other drives, including <code>C:\ProgramData</code>.</li>
+<li>Hacking tools and games often sit in a zip file or a loose program. Find them and read the names:</li>
+</ol>
+<pre>Get-ChildItem C:\Users,C:\Temp,C:\ProgramData,C:\inetpub -Recurse -Force -File -Include *.zip,*.7z,*.rar,*.tar,*.gz,*.exe,*.msi,*.jar -EA 0 | Where-Object FullName -notmatch &#x27;Microsoft|Windows Defender|Package Cache&#x27; | Select-Object FullName</pre>
+<ol start=8>
+<li>Text files with passwords written inside them:</li>
+</ol>
+<pre>Get-ChildItem C:\Users,C:\inetpub,C:\ProgramData -Recurse -File -Force -Include *.txt,*.csv,*.ini,*.config -EA 0 | Select-String -Pattern &#x27;password|passwd|pwd&#x27; -List | Select-Object Path</pre>
+<ol start=9>
 <li>After forensics: right-click <b>Recycle Bin</b> &gt; <b>Empty Recycle Bin</b>.</li>
 </ol>
 <h3>10.4 Backdoors: things that start by themselves</h3>
@@ -1075,6 +1103,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><th>Task</th><th>Command</th></tr>
 <tr><td>Firewall</td><td><code>sudo apt install ufw; sudo ufw enable</code></td></tr>
 <tr><td>Updates</td><td><code>sudo apt update &amp;&amp; sudo apt upgrade</code> (also turn on automatic and security updates)</td></tr>
+<tr><td>Automatic security updates</td><td><code>sudo apt install unattended-upgrades; sudo dpkg-reconfigure -plow unattended-upgrades</code> (Mint: Update Manager &gt; Edit &gt; Preferences)</td></tr>
 <tr><td>Remove tools and games</td><td><code>sudo apt purge nmap ophcrack ettercap-common freeciv*</code></td></tr>
 <tr><td>Stop unneeded servers</td><td><code>sudo systemctl disable --now apache2 vsftpd</code></td></tr>
 <tr><td>SSH</td><td>In <code>/etc/ssh/sshd_config</code>: <code>PermitRootLogin no</code>, <code>PermitEmptyPasswords no</code>, then <code>sudo systemctl restart ssh</code></td></tr>
