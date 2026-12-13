@@ -102,7 +102,23 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li class=box><label><input type=checkbox> Read the answer format example. Type after <code>ANSWER:</code> exactly that way. Save.</label></li>
 <li class=box><label><input type=checkbox> Check the score after each one.</label></li>
 </ul>
-<p>The script&#x27;s <b>Audit</b> run writes <code>forensics-dump.txt</code> (users, SIDs, groups, events, PowerShell history, tasks, shares, hosts, hidden files, installed programs). It changes nothing on the system. You may run Audit first and search that file.</p>
+<h3>Shortcut: let the script collect the facts</h3>
+<p>Forensics questions ask you to find things on the machine, such as &quot;What is this user&#x27;s SID?&quot; or &quot;Where is the hidden file?&quot; Running the script in <b>Audit</b> mode changes no settings and saves a text file of facts you can search: users, SIDs, groups, events, PowerShell history, tasks, shares, hosts file, hidden files and installed programs.</p>
+<ol>
+<li>Put <code>CPHarden.ps1</code> and <code>CPConfig.psd1</code> in <code>C:\cp</code>. Click Start, type <code>PowerShell</code>, right-click it and choose <b>Run as administrator</b>.</li>
+<li>Go to the folder, then run Audit:</li>
+</ol>
+<pre>cd C:\cp</pre>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Audit -OutDir C:\cp\audit</pre>
+<ol>
+<li>Open the file:</li>
+</ol>
+<pre>notepad C:\cp\audit\forensics-dump.txt</pre>
+<ol>
+<li>Press <b>Ctrl+F</b> and search for a word from the question, such as a username or file name.</li>
+</ol>
+<p>It does not answer the questions for you and can miss things. On a Domain Controller it does not list domain users or groups: use <code>Get-ADUser -Filter *</code> and <code>Get-ADGroupMember</code>. If it is not in the file, use the commands below.</p>
+<h3>Commands for finding answers yourself</h3>
 <table>
 <tr><th>Question</th><th>Command</th></tr>
 <tr><td>Hash of a file</td><td><code>Get-FileHash &#x27;C:\path\file&#x27; -Algorithm SHA256</code> (or <code>MD5</code>, <code>SHA1</code>)</td></tr>

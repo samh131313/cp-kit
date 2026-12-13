@@ -107,7 +107,32 @@ They are worth a lot and your fixes can destroy the evidence.
 - [ ] Read the answer format example. Type after `ANSWER:` exactly that way. Save.
 - [ ] Check the score after each one.
 
-The script's **Audit** run writes `forensics-dump.txt` (users, SIDs, groups, events, PowerShell history, tasks, shares, hosts, hidden files, installed programs). It changes nothing on the system. You may run Audit first and search that file.
+### Shortcut: let the script collect the facts
+
+Forensics questions ask you to find things on the machine, such as "What is this user's SID?" or "Where is the hidden file?" Running the script in **Audit** mode changes no settings and saves a text file of facts you can search: users, SIDs, groups, events, PowerShell history, tasks, shares, hosts file, hidden files and installed programs.
+
+1. Put `CPHarden.ps1` and `CPConfig.psd1` in `C:\cp`. Click Start, type `PowerShell`, right-click it and choose **Run as administrator**.
+2. Go to the folder, then run Audit:
+
+```powershell
+cd C:\cp
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Audit -OutDir C:\cp\audit
+```
+
+3. Open the file:
+
+```powershell
+notepad C:\cp\audit\forensics-dump.txt
+```
+
+4. Press **Ctrl+F** and search for a word from the question, such as a username or file name.
+
+It does not answer the questions for you and can miss things. On a Domain Controller it does not list domain users or groups: use `Get-ADUser -Filter *` and `Get-ADGroupMember`. If it is not in the file, use the commands below.
+
+### Commands for finding answers yourself
 
 | Question | Command |
 |---|---|
