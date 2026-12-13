@@ -1251,6 +1251,33 @@ function Invoke-ServerExtras {
   if ($wd -and -not $wd.Installed) { Add-Result 'Defensive Countermeasures' 'Windows Defender feature not installed' 'REVIEW' 'Install-WindowsFeature Windows-Defender' }
 }
 # ---------------------------------------------------------------- 11. hunting
+# Properly signed by a big vendor = part of an installed program, not a planted file.
+function Test-CPVendorFile($Path) {
+  $sig = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction SilentlyContinue
+  return [bool]($sig -and "$($sig.Status)" -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'O="?(Microsoft Corporation|Mozilla Corporation|Google LLC|Oracle|VMware|Broadcom)')
+}
+
+# Startup entries and tasks that every clean machine has. Name, arguments AND signature must all fit,
+# so a fake with the same name (or cmd / powershell running something) is still asked about.
+function Test-CPHarmless($Command) {
+  $c = [Environment]::ExpandEnvironmentVariables("$Command").Trim()
+  if ($c -notmatch '^"?(?<exe>[^"]+?\.exe)"?(?<args>\s.*)?$') { return $false }
+  $exe = $Matches.exe; $rest = "$($Matches.args)".Trim()
+  $ok = switch (Split-Path $exe -Leaf) {
+    'SecurityHealthSystray.exe'     { -not $rest }
+    'VBoxTray.exe'                  { -not $rest }
+    'vmtoolsd.exe'                  { $rest -eq '-n vmusr' }
+    'OneDrive.exe'                  { $rest -eq '/background' }
+    'OneDriveStandaloneUpdater.exe' { $rest -eq '' -or $rest -eq '/reporting' }
+    'MicrosoftEdgeUpdate.exe'       { $rest -match '^/(c|ua)\b' }
+    'updater.exe'                   { $exe -match '\\Google\\GoogleUpdater\\' }
+    'firefox.exe'                   { $rest -match '--backgroundtask backgroundupdate$' }
+    'explorer.exe'                  { $rest -eq '/NOUACCHECK' }
+    default                         { $false }
+  }
+  return [bool]($ok -and (Test-CPVendorFile $exe))
+}
+
 # Hacking / remote-control tools that are just a file in a folder (never installed).
 function Find-PortableTools($Root, $Exclude) {
   $rx = '^((nc|nc64|john|cain|rat)\.exe|(ncat|netcat|mimikatz|psexec|hashcat|sharphound|bloodhound|nmap|zenmap|wireshark|burp|metasploit|angry ?ip|ipscan|advanced_ip|hfs|tightvnc|teamviewer|anydesk|utorrent|bittorrent|keylog|lazagne|procdump|netscan|cheat ?engine|brutus|ophcrack)[^\\]*\.(exe|ps1|bat|cmd|vbs|jar|zip|7z|rar|msi))$'
@@ -1342,6 +1369,7 @@ function Invoke-Hunting {
     $toolPaths = @{}
     foreach ($t in (Find-PortableTools "$env:SystemDrive\" @($ScriptDir, $OutDir, "$env:SystemDrive\CPQuarantine"))) { $toolPaths[$t.FullName] = $true; [void]$found.Add($t) }
     # tools go first so the cleanup questions reach them
+    $found = @($found | Where-Object { $toolPaths[$_.FullName] -or $_.Extension -notmatch '^\.(exe|ps1)$' -or -not (Test-CPVendorFile $_.FullName) })
     $ordered = @($found | Sort-Object FullName -Unique | Sort-Object @{ E = { if ($toolPaths[$_.FullName]) { 0 } else { 1 } } }, FullName)
     $ordered | Select-Object FullName, Length, LastWriteTime | Export-Csv (Join-Path $OutDir 'candidate-files.csv') -NoTypeInformation
     foreach ($f in ($ordered | Select-Object -First 150)) {
@@ -1749,11 +1777,17 @@ function Invoke-Remediation {
       }
     }
   }
-  foreach ($ap in Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Solitaire|Candy|Roblox|Xbox|TikTok|Netflix|Disney|Spotify|Pinball|Minesweeper' }) { if (Ask-YN "Remove Store app $($ap.Name)?") { Remove-AppxPackage -Package $ap.PackageFullName -AllUsers -ErrorAction SilentlyContinue; Add-Result 'Policy Violation' "Store app $($ap.Name)" 'FIXED' 'removed' } }
+  # built-in system apps cannot be removed, and one failure must not stop the rest of the cleanup
+  foreach ($ap in Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Solitaire|Candy|Roblox|Xbox|TikTok|Netflix|Disney|Spotify|Pinball|Minesweeper' -and -not $_.NonRemovable -and "$($_.SignatureKind)" -ne 'System' }) {
+    if (Ask-YN "Remove Store app $($ap.Name)?") {
+      try { Remove-AppxPackage -Package $ap.PackageFullName -AllUsers -ErrorAction Stop; Add-Result 'Policy Violation' "Store app $($ap.Name)" 'FIXED' 'removed' }
+      catch { Add-Result 'Policy Violation' "Store app $($ap.Name)" 'REVIEW' 'Windows would not remove it, skipped' }
+    }
+  }
   # startup entries
   foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run') {
     $it = Get-ItemProperty $k -ErrorAction SilentlyContinue
-    if ($it) { foreach ($p in ($it.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { if (Ask-YN "Delete startup entry '$($p.Name)' = $($p.Value)?") { Remove-ItemProperty $k -Name $p.Name; Add-Result 'Policy Violation' "Startup $($p.Name)" 'FIXED' 'removed' } } }
+    if ($it) { foreach ($p in ($it.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { if (-not (Test-CPHarmless $p.Value) -and (Ask-YN "Delete startup entry '$($p.Name)' = $($p.Value)?")) { Remove-ItemProperty $k -Name $p.Name; Add-Result 'Policy Violation' "Startup $($p.Name)" 'FIXED' 'removed' } } }
   }
   foreach ($d in "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup") { Get-ChildItem $d -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' } | ForEach-Object { if (Ask-YN "Quarantine startup file $($_.FullName)?") { Move-CPFile $_.FullName $q; Add-Result 'Policy Violation' "Startup file $($_.Name)" 'FIXED' 'moved to quarantine' } } }
   # scheduled tasks
@@ -1761,6 +1795,7 @@ function Invoke-Remediation {
     $a = ($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -join ' | '
     # never offer to remove the scoring engine's own tasks
     if ("$($_.TaskName) $a" -match 'aeacus|phocus|CSSClient|CyberPatriot') { return }
+    if (@($_.Actions).Count -eq 1 -and (Test-CPHarmless "`"$("$($_.Actions[0].Execute)".Trim('"'))`" $($_.Actions[0].Arguments)")) { return }
     if (Ask-YN "Unregister scheduled task '$($_.TaskName)' -> $a ?") { Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false; Add-Result 'Policy Violation' "Task $($_.TaskName)" 'FIXED' 'removed' } }
   # hosts file
   $hp = "$env:windir\System32\drivers\etc\hosts"; $hl = Get-Content $hp -ErrorAction SilentlyContinue

@@ -78,6 +78,20 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Forensics second, because fixing things can erase the answers.</li>
 <li>Fixes last.</li>
 </ol>
+<h3>Quick wins first</h3>
+<p>These are common on images of any level, and all of them scored on a practice image.</p>
+<ul>
+<li class=box><label><input type=checkbox> Remove users who are not in the README, including ones with odd characters in the name (5.2)</label></li>
+<li class=box><label><input type=checkbox> Take users out of groups they should not be in, such as Remote Management Users (5.6)</label></li>
+<li class=box><label><input type=checkbox> Firewall on for all three profiles (7.6)</label></li>
+<li class=box><label><input type=checkbox> Update the README&#x27;s required programs, such as Firefox (10.2)</label></li>
+<li class=box><label><input type=checkbox> Uninstall programs that are not for work, <b>even if they look harmless</b>, unless the README lists them (a map or globe viewer was worth the most) (10.1)</label></li>
+<li class=box><label><input type=checkbox> Password maximum age and account lockout (6.1, 6.2)</label></li>
+<li class=box><label><input type=checkbox> Audit policy changes and file share access (6.3)</label></li>
+<li class=box><label><input type=checkbox> Require CTRL+ALT+DEL, no LM hashes, no plaintext passwords, RDP network-level authentication (6.5; the script does these)</label></li>
+<li class=box><label><input type=checkbox> Remove Windows features and services nobody needs, such as Net.Tcp Port Sharing (8)</label></li>
+</ul>
+<p>Then work through the rest of the guide. A higher-level image has the same basics plus more hidden ones.</p>
 <h3>If you also use the two checklist PDFs</h3>
 <p>Their script (<code>Harden.ps1</code>) is <b>not</b> the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use <code>CPHarden.ps1</code>.</p>
 <h3>Five-hour plan</h3>
@@ -113,7 +127,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Users to CREATE, and their groups</td><td></td></tr>
 <tr><td>Groups to create</td><td></td></tr>
 <tr><td>Critical services (web, FTP, DNS, AD, file shares, RDP...)</td><td></td></tr>
-<tr><td>Required software (and &quot;keep it updated&quot;)</td><td></td></tr>
+<tr><td>Required software, which one must be the <b>default</b>, and &quot;keep it updated&quot; (never remove these or their files)</td><td></td></tr>
 <tr><td>Prohibited things named in the README</td><td></td></tr>
 <tr><td>Special rules (password length, maximum age, banner text)</td><td></td></tr>
 </table>
@@ -347,6 +361,9 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <li><b>Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.</b> That is the scoring program and the VM tools.</li>
 </ol>
 <p>To also give other accounts the <code>NewPassword</code> from the config (asks for each one), add <code>-ResetPasswords</code>. Leave it out if the README forbids changing passwords. Write the new password down.</p>
+<p><b>Never quarantine files belonging to a program the README requires</b> (for example anything in the <code>Microsoft VS Code</code> folder). If you did, this puts every quarantined file from one run back, along with that run&#x27;s other cleanup changes:</p>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\cleanup</pre>
+<p>The script now leaves properly signed Microsoft, Mozilla, Google, Oracle and VMware program files off the list, and does not ask about their normal startup entries and tasks.</p>
 <ul>
 <li class=box><label><input type=checkbox> Restart once near the end (never before forensics), then check the score again.</label></li>
 </ul>

@@ -75,6 +75,20 @@ Hold the **Windows key** and press **R**, type the name, press **Enter**. If you
 2. Forensics second, because fixing things can erase the answers.
 3. Fixes last.
 
+### Quick wins first
+These are common on images of any level, and all of them scored on a practice image.
+- [ ] Remove users who are not in the README, including ones with odd characters in the name (5.2)
+- [ ] Take users out of groups they should not be in, such as Remote Management Users (5.6)
+- [ ] Firewall on for all three profiles (7.6)
+- [ ] Update the README's required programs, such as Firefox (10.2)
+- [ ] Uninstall programs that are not for work, **even if they look harmless**, unless the README lists them (a map or globe viewer was worth the most) (10.1)
+- [ ] Password maximum age and account lockout (6.1, 6.2)
+- [ ] Audit policy changes and file share access (6.3)
+- [ ] Require CTRL+ALT+DEL, no LM hashes, no plaintext passwords, RDP network-level authentication (6.5; the script does these)
+- [ ] Remove Windows features and services nobody needs, such as Net.Tcp Port Sharing (8)
+
+Then work through the rest of the guide. A higher-level image has the same basics plus more hidden ones.
+
 ### If you also use the two checklist PDFs
 Their script (`Harden.ps1`) is **not** the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use `CPHarden.ps1`.
 
@@ -111,7 +125,7 @@ Rules of thumb:
 | Users to CREATE, and their groups | |
 | Groups to create | |
 | Critical services (web, FTP, DNS, AD, file shares, RDP...) | |
-| Required software (and "keep it updated") | |
+| Required software, which one must be the **default**, and "keep it updated" (never remove these or their files) | |
 | Prohibited things named in the README | |
 | Special rules (password length, maximum age, banner text) | |
 
@@ -438,6 +452,14 @@ powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Cleanup -OutDir C:\cp\c
 6. **Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.** That is the scoring program and the VM tools.
 
 To also give other accounts the `NewPassword` from the config (asks for each one), add `-ResetPasswords`. Leave it out if the README forbids changing passwords. Write the new password down.
+
+**Never quarantine files belonging to a program the README requires** (for example anything in the `Microsoft VS Code` folder). If you did, this puts every quarantined file from one run back, along with that run's other cleanup changes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\cleanup
+```
+
+The script now leaves properly signed Microsoft, Mozilla, Google, Oracle and VMware program files off the list, and does not ask about their normal startup entries and tasks.
 
 - [ ] Restart once near the end (never before forensics), then check the score again.
 
