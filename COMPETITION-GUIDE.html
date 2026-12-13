@@ -322,6 +322,8 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <li>After a section that changed something, check the Scoring Report (give it 1 to 2 minutes). Press <b>Enter</b> to keep the changes, or type <b>u</b> then Enter to undo that section.</li>
 <li>If points drop, the section you just ran caused it. To see what it changed: <code>notepad C:\cp\apply\step-log.txt</code></li>
 <li>When it finishes, wait 2 minutes, then check that the README&#x27;s services still work and there are no penalties.</li>
+<li><b>You are not done.</b> <code>-NoPrompt</code> never removes users, group members, software or files. Do 3.5 next; it is usually worth many points.</li>
+<li>If the report said <b>Firewall service ... restart the PC</b>, set your own password (<code>net user YOURNAME *</code>), restart, and run the Apply command again with a new <code>-OutDir</code>.</li>
 </ol>
 <h3>3.4 Undo a section later</h3>
 <pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\apply</pre>
@@ -334,15 +336,17 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 </ul>
 <h3>3.5 Cleanup questions (delete users, remove software, move files)</h3>
 <ol start=1>
+<li>Fill in the users and admins in <code>CPConfig.psd1</code> first (1.5). Do forensics first.</li>
 <li>Run:</li>
 </ol>
-<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Apply -Step -ResetPasswords -OutDir C:\cp\cleanup</pre>
-<ol start=2>
-<li>It goes through every section again. Press <b>s</b> on any section you skipped or undid before.</li>
-<li>At the cleanup, each question is y or n. <b>Just pressing Enter means No.</b> Check the README before every <code>y</code>.</li>
-<li><b>Never answer y to anything with CyberPatriot, CCS or VMware in its name.</b> That is the scoring program and the VM tools.</li>
+<pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Cleanup -OutDir C:\cp\cleanup</pre>
+<ol start=3>
+<li>Type <code>YES</code>. It only checks users, hunts for files and asks the cleanup questions.</li>
+<li>If more than 3 users are not in the README, it lists them. Compare the list with the README, then type <code>DELETE ALL</code> or <code>DISABLE ALL</code> (capital letters), or press Enter to be asked about each one. <b>Deleting cannot be undone.</b></li>
+<li>Every other question is y or n. <b>Just pressing Enter means No.</b> Check the README before every <code>y</code>.</li>
+<li><b>Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.</b> That is the scoring program and the VM tools.</li>
 </ol>
-<p><code>-ResetPasswords</code> gives other accounts the <code>NewPassword</code> from the config, asking first for each one. Leave it out if the README forbids changing passwords. Write the new password down.</p>
+<p>To also give other accounts the <code>NewPassword</code> from the config (asks for each one), add <code>-ResetPasswords</code>. Leave it out if the README forbids changing passwords. Write the new password down.</p>
 <ul>
 <li class=box><label><input type=checkbox> Restart once near the end (never before forensics), then check the score again.</label></li>
 </ul>
@@ -386,6 +390,12 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <pre>Remove-LocalUser -Name mallory</pre>
 <pre>Remove-ADUser -Identity mallory</pre>
 <p>Press <b>Y</b> when asked. <b>Never delete</b> yourself, <code>Administrator</code>, <code>Guest</code>, <code>DefaultAccount</code>, <code>WDAGUtilityAccount</code>, <code>krbtgt</code>, or any name ending in <code>$</code>.</p>
+<p><b>Dozens of extra users?</b> Do not click them one by one. Put the README names (users <b>and</b> admins) in the first line, then look at the list:</p>
+<pre>$keep = &#x27;alice&#x27;,&#x27;bob&#x27;,&#x27;carol&#x27;</pre>
+<pre>$extra = Get-LocalUser | Where-Object { $_.SID.Value -notmatch &#x27;-(500|501|503|504)$&#x27; -and $keep -notcontains $_.Name -and $_.Name -ne $env:USERNAME }; $extra | Format-Table Name,Enabled</pre>
+<p>Only if every name in that table really is not in the README:</p>
+<pre>$extra | Remove-LocalUser</pre>
+<p>Look closely for odd or look-alike names (for example <code>#!</code>, <code>aa</code> next to <code>a</code>, or <code>Adm1nistrator</code>).</p>
 <h3>5.3 Create users the README asks for</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -437,11 +447,15 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <tr><td>DnsAdmins</td><td>Can make the DNS server run any program</td></tr>
 <tr><td>Group Policy Creator Owners</td><td>Create Group Policies</td></tr>
 </table>
-<h3>5.6 Other powerful groups (member server)</h3>
+<h3>5.6 Other powerful groups (every local group)</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
 </ul>
-<p>Open each in <code>lusrmgr.msc</code> and remove people the README does not list for it: <b>Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators</b>.</p>
+<p>Open each in <code>lusrmgr.msc</code> and remove people the README does not list for it: <b>Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators</b>, and also <b>Access Control Assistance Operators, Distributed COM Users, Cryptographic Operators, Performance Log Users, Performance Monitor Users, Print Operators, Replicator</b>. A group containing <b>Everyone</b> is almost always wrong.</p>
+<p>This lists every group that has members, so none is missed:</p>
+<pre>Get-LocalGroup | ForEach-Object { $m = (Get-LocalGroupMember $_.Name -ErrorAction SilentlyContinue).Name; if ($m) { &quot;$($_.Name): $($m -join &#x27;, &#x27;)&quot; } }</pre>
+<p>Normal entries: <code>Users</code>, <code>Guests</code>, <code>IIS_IUSRS</code> and <code>System Managed Accounts Group</code>. To remove someone:</p>
+<pre>Remove-LocalGroupMember -Group &#x27;Backup Operators&#x27; -Member mallory</pre>
 <h3>5.7 Turn off Guest and other built-in accounts</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -691,6 +705,8 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <p><b>Click:</b> Windows Security &gt; <b>Firewall &amp; network protection</b>. Domain, Private and Public must all say <b>On</b>.</p>
 <pre>Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow</pre>
 <p><b>Check:</b> <code>Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction</code></p>
+<p><b>Error &quot;no more endpoints available from the endpoint mapper&quot;?</b> The firewall service itself is switched off. Run this, then try again. If it will not start, restart the PC.</p>
+<pre>Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE,HKLM:\SYSTEM\CurrentControlSet\Services\MpsSvc -Name Start -Value 2; Start-Service MpsSvc</pre>
 <h3>7.7 Bad firewall rules</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -991,6 +1007,8 @@ Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\Wi
 <li><b>OpenRocket or any other program:</b> get the newest installer from its maker&#x27;s website.</li>
 <li><b>Others:</b> download the newest version from the maker&#x27;s own website and run it. Do <b>not</b> uninstall a required program.</li>
 </ul>
+<p><b>Worth points:</b> updating the README&#x27;s browser and editor often scores (updating Firefox was 3 points on a practice image). In Firefox: menu &gt; <b>Help &gt; About Firefox</b>, wait, then restart it. In VS Code: <b>Help &gt; Check for Updates</b>.</p>
+<p>If the README names a <b>default</b> browser or editor: Settings &gt; <b>Apps &gt; Default apps</b>, and choose it for web links and for text and code files.</p>
 <h3>10.3 Prohibited files</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -1113,6 +1131,14 @@ Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\Wi
 <li>DC: read every GPO (6.6).</li>
 <li>Check README services are <b>Automatic</b> and running in <code>services.msc</code>.</li>
 </ol>
+<p><b>Check these before anything else</b> (they were easy to miss on a practice image):</p>
+<ul>
+<li>Did you run the cleanup (3.5)? Apply alone removes no users, group members, programs or files.</li>
+<li>Every local group (5.6), not only Administrators.</li>
+<li>Is the firewall really on in all three profiles (7.6)?</li>
+<li>Programs that are not for work (games, media, maps or globe viewers), if the README does not list them.</li>
+<li>Folders made at the top of <code>C:\</code>, and other disks.</li>
+</ul>
 <h2>13. Something broke</h2>
 <table>
 <tr><th>Symptom</th><th>Fix</th></tr>
@@ -1138,7 +1164,8 @@ Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\Wi
 <li>Without <code>-NoPrompt</code>: asks y/N before deleting users, removing software or shares, moving files. Default is No. Files are moved to <code>C:\CPQuarantine</code>.</li>
 <li><b>Without asking</b>, Apply changes: password, lockout, audit and rights policy; many registry settings; old TLS; Defender settings and exclusions; firewall profiles; SMB; unneeded features (including IIS FTP if not required); risky services; debugger hijacks; some account flags; disables Guest.</li>
 <li>Output: <code>report.md</code> (to do list), <code>results.csv</code>, <code>transcript.txt</code>, <code>forensics-dump.txt</code>, <code>installed-software.csv</code>, <code>candidate-files.csv</code> (not with <code>-SkipFileScan</code>).</li>
-<li>Switches: <code>-Mode Audit|Apply</code>, <code>-NoPrompt</code>, <code>-ResetPasswords</code>, <code>-SkipFileScan</code>, <code>-OutDir</code>, <code>-ConfigPath</code>, <code>-Undo</code>, <code>-Revert</code>.</li>
+<li><code>-Cleanup</code>: only the users, files and cleanup questions (see 3.5).</li>
+<li>Switches: <code>-Mode Audit|Apply</code>, <code>-Cleanup</code>, <code>-NoPrompt</code>, <code>-ResetPasswords</code>, <code>-SkipFileScan</code>, <code>-OutDir</code>, <code>-ConfigPath</code>, <code>-Undo</code>, <code>-Revert</code>.</li>
 </ul>
 <p><b>It does not:</b> answer forensics, read the README, update programs, turn on Tamper Protection, create groups, fix DHCP settings, edit Group Policy objects (so a GPO can override it on a DC), or recognise every bad program.</p>
 <h2>15. Final checks</h2>

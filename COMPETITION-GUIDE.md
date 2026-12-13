@@ -409,6 +409,8 @@ powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Apply -Step -NoPro
 5. After a section that changed something, check the Scoring Report (give it 1 to 2 minutes). Press **Enter** to keep the changes, or type **u** then Enter to undo that section.
 6. If points drop, the section you just ran caused it. To see what it changed: `notepad C:\cp\apply\step-log.txt`
 7. When it finishes, wait 2 minutes, then check that the README's services still work and there are no penalties.
+8. **You are not done.** `-NoPrompt` never removes users, group members, software or files. Do 3.5 next; it is usually worth many points.
+9. If the report said **Firewall service ... restart the PC**, set your own password (`net user YOURNAME *`), restart, and run the Apply command again with a new `-OutDir`.
 
 ### 3.4 Undo a section later
 ```powershell
@@ -423,17 +425,19 @@ Type the number of the section, or `all` (newest first), or `q`. Use the same `-
 - **Undo has not been tested on a real machine.** Keep the snapshot.
 
 ### 3.5 Cleanup questions (delete users, remove software, move files)
-1. Run:
+1. Fill in the users and admins in `CPConfig.psd1` first (1.5). Do forensics first.
+2. Run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Mode Apply -Step -ResetPasswords -OutDir C:\cp\cleanup
+powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Cleanup -OutDir C:\cp\cleanup
 ```
 
-2. It goes through every section again. Press **s** on any section you skipped or undid before.
-3. At the cleanup, each question is y or n. **Just pressing Enter means No.** Check the README before every `y`.
-4. **Never answer y to anything with CyberPatriot, CCS or VMware in its name.** That is the scoring program and the VM tools.
+3. Type `YES`. It only checks users, hunts for files and asks the cleanup questions.
+4. If more than 3 users are not in the README, it lists them. Compare the list with the README, then type `DELETE ALL` or `DISABLE ALL` (capital letters), or press Enter to be asked about each one. **Deleting cannot be undone.**
+5. Every other question is y or n. **Just pressing Enter means No.** Check the README before every `y`.
+6. **Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.** That is the scoring program and the VM tools.
 
-`-ResetPasswords` gives other accounts the `NewPassword` from the config, asking first for each one. Leave it out if the README forbids changing passwords. Write the new password down.
+To also give other accounts the `NewPassword` from the config (asks for each one), add `-ResetPasswords`. Leave it out if the README forbids changing passwords. Write the new password down.
 
 - [ ] Restart once near the end (never before forensics), then check the score again.
 
@@ -501,6 +505,24 @@ Remove-ADUser -Identity mallory
 ```
 
 Press **Y** when asked. **Never delete** yourself, `Administrator`, `Guest`, `DefaultAccount`, `WDAGUtilityAccount`, `krbtgt`, or any name ending in `$`.
+
+**Dozens of extra users?** Do not click them one by one. Put the README names (users **and** admins) in the first line, then look at the list:
+
+```powershell
+$keep = 'alice','bob','carol'
+```
+
+```powershell
+$extra = Get-LocalUser | Where-Object { $_.SID.Value -notmatch '-(500|501|503|504)$' -and $keep -notcontains $_.Name -and $_.Name -ne $env:USERNAME }; $extra | Format-Table Name,Enabled
+```
+
+Only if every name in that table really is not in the README:
+
+```powershell
+$extra | Remove-LocalUser
+```
+
+Look closely for odd or look-alike names (for example `#!`, `aa` next to `a`, or `Adm1nistrator`).
 
 ### 5.3 Create users the README asks for
 - [ ] Done
@@ -599,9 +621,21 @@ Add-ADGroupMember 'Domain Admins' -Members alice
 | DnsAdmins | Can make the DNS server run any program |
 | Group Policy Creator Owners | Create Group Policies |
 
-### 5.6 Other powerful groups (member server)
+### 5.6 Other powerful groups (every local group)
 - [ ] Done
-Open each in `lusrmgr.msc` and remove people the README does not list for it: **Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators**.
+Open each in `lusrmgr.msc` and remove people the README does not list for it: **Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators**, and also **Access Control Assistance Operators, Distributed COM Users, Cryptographic Operators, Performance Log Users, Performance Monitor Users, Print Operators, Replicator**. A group containing **Everyone** is almost always wrong.
+
+This lists every group that has members, so none is missed:
+
+```powershell
+Get-LocalGroup | ForEach-Object { $m = (Get-LocalGroupMember $_.Name -ErrorAction SilentlyContinue).Name; if ($m) { "$($_.Name): $($m -join ', ')" } }
+```
+
+Normal entries: `Users`, `Guests`, `IIS_IUSRS` and `System Managed Accounts Group`. To remove someone:
+
+```powershell
+Remove-LocalGroupMember -Group 'Backup Operators' -Member mallory
+```
 
 ### 5.7 Turn off Guest and other built-in accounts
 - [ ] Done
@@ -942,6 +976,12 @@ Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -DefaultOu
 ```
 
 **Check:** `Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,DefaultOutboundAction`
+
+**Error "no more endpoints available from the endpoint mapper"?** The firewall service itself is switched off. Run this, then try again. If it will not start, restart the PC.
+
+```powershell
+Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE,HKLM:\SYSTEM\CurrentControlSet\Services\MpsSvc -Name Start -Value 2; Start-Service MpsSvc
+```
 
 ### 7.7 Bad firewall rules
 - [ ] Done
@@ -1359,6 +1399,10 @@ Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKL
 - **OpenRocket or any other program:** get the newest installer from its maker's website.
 - **Others:** download the newest version from the maker's own website and run it. Do **not** uninstall a required program.
 
+**Worth points:** updating the README's browser and editor often scores (updating Firefox was 3 points on a practice image). In Firefox: menu > **Help > About Firefox**, wait, then restart it. In VS Code: **Help > Check for Updates**.
+
+If the README names a **default** browser or editor: Settings > **Apps > Default apps**, and choose it for web links and for text and code files.
+
 ### 10.3 Prohibited files
 - [ ] Done
 1. Open File Explorer > **View** tab > tick **Hidden items** and **File name extensions**.
@@ -1522,6 +1566,13 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDige
 9. DC: read every GPO (6.6).
 10. Check README services are **Automatic** and running in `services.msc`.
 
+**Check these before anything else** (they were easy to miss on a practice image):
+- Did you run the cleanup (3.5)? Apply alone removes no users, group members, programs or files.
+- Every local group (5.6), not only Administrators.
+- Is the firewall really on in all three profiles (7.6)?
+- Programs that are not for work (games, media, maps or globe viewers), if the README does not list them.
+- Folders made at the top of `C:\`, and other disks.
+
 ## 13. Something broke
 
 | Symptom | Fix |
@@ -1549,7 +1600,8 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDige
 - Without `-NoPrompt`: asks y/N before deleting users, removing software or shares, moving files. Default is No. Files are moved to `C:\CPQuarantine`.
 - **Without asking**, Apply changes: password, lockout, audit and rights policy; many registry settings; old TLS; Defender settings and exclusions; firewall profiles; SMB; unneeded features (including IIS FTP if not required); risky services; debugger hijacks; some account flags; disables Guest.
 - Output: `report.md` (to do list), `results.csv`, `transcript.txt`, `forensics-dump.txt`, `installed-software.csv`, `candidate-files.csv` (not with `-SkipFileScan`).
-- Switches: `-Mode Audit|Apply`, `-NoPrompt`, `-ResetPasswords`, `-SkipFileScan`, `-OutDir`, `-ConfigPath`, `-Undo`, `-Revert`.
+- `-Cleanup`: only the users, files and cleanup questions (see 3.5).
+- Switches: `-Mode Audit|Apply`, `-Cleanup`, `-NoPrompt`, `-ResetPasswords`, `-SkipFileScan`, `-OutDir`, `-ConfigPath`, `-Undo`, `-Revert`.
 
 **It does not:** answer forensics, read the README, update programs, turn on Tamper Protection, create groups, fix DHCP settings, edit Group Policy objects (so a GPO can override it on a DC), or recognise every bad program.
 

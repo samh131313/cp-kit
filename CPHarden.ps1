@@ -24,6 +24,7 @@ param(
   [switch]$SkipFileScan,     # skip prohibited-file scan (slow)
   [switch]$NoPrompt,         # Apply without any y/N cleanup questions (safe fixes only)
   [switch]$Step,             # Apply one section at a time: pause to check the score, run/skip/stop
+  [switch]$Cleanup,          # run only the y/N cleanup questions (users, groups, software, files)
   [string]$Undo,             # path to undo.csv from an earlier Apply run (registry + services only)
   [switch]$Revert            # menu: put back the changes of any one section from earlier Apply runs
 )
@@ -33,6 +34,7 @@ $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } elseif ($MyInvocation.MyComman
 if (-not $ConfigPath) { $ConfigPath = Join-Path $ScriptDir 'CPConfig.psd1' }
 $script:Results = New-Object System.Collections.ArrayList
 $script:UndoLog = New-Object System.Collections.ArrayList
+if ($Cleanup) { $Mode = 'Apply'; $NoPrompt = $false; $Step = $false }
 $IsApply = ($Mode -eq 'Apply')
 
 # ---------------------------------------------------------------- setup
@@ -568,7 +570,8 @@ if (-not (Get-Command Get-WindowsFeature -ErrorAction SilentlyContinue)) { funct
 # ---------------------------------------------------------------- 0. backups (apply)
 if ($IsApply) {
   secedit /export /cfg (Join-Path $OutDir 'backup-secpol.inf') /quiet | Out-Null
-  auditpol /backup /file:(Join-Path $OutDir 'backup-auditpol.csv') | Out-Null
+  $auditBackup = Join-Path $OutDir 'backup-auditpol.csv'
+  auditpol /backup "/file:$auditBackup" | Out-Null
   foreach ($k in 'HKLM\SOFTWARE\Policies','HKLM\SYSTEM\CurrentControlSet\Control\Lsa','HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters') {
     $f = Join-Path $OutDir ('backup-' + ($k -replace '[\\:]','_') + '.reg'); reg export $k $f /y | Out-Null
   }
@@ -643,7 +646,7 @@ function Invoke-Users {
       }
     }
     Add-Result $cat 'Administrators group' 'REVIEW' ("members: " + ($admins -join ', '))
-    foreach ($g in 'Remote Desktop Users','Backup Operators','Power Users','Remote Management Users','Hyper-V Administrators') {
+    foreach ($g in 'Remote Desktop Users','Backup Operators','Power Users','Remote Management Users','Hyper-V Administrators','Access Control Assistance Operators','Event Log Readers','Network Configuration Operators','Distributed COM Users','Cryptographic Operators','Performance Log Users','Performance Monitor Users','Print Operators','Replicator') {
       try { $m = (Get-LocalGroupMember $g -ErrorAction Stop | ForEach-Object { $_.Name }); if ($m) { Add-Result $cat "Group $g" 'REVIEW' ($m -join ', ') } } catch {}
     }
   }
@@ -1300,7 +1303,7 @@ function Invoke-Hunting {
     Add-Result 'Service Auditing' "Listening $($l.LocalAddress):$($l.LocalPort)" 'REVIEW' "pid $($l.OwningProcess) $pn"
   }
   # unwanted software
-  $bad = @('nmap','wireshark','burp','hashcat','john the ripper','hydra','netcat','ncat','teamviewer','anydesk','angry ip','advanced ip scanner','hfs','http file server','utorrent','bittorrent','qbittorrent','vuze','limewire','frostwire','ccleaner','cain','abel','metasploit','mimikatz','pinball','minesweeper','solitaire','jellyfin','plex media','emby','steam','discord','xampp','wamp','tightvnc','ultravnc','realvnc','vnc','kali','ophcrack','aircrack','sqlmap','nessus','openvas','zenmap','putty','filezilla','ftp server','spotify','ares','kazaa','cheat engine','epic games') + @($Cfg.ExtraBadSoftware)
+  $bad = @('nmap','wireshark','burp','hashcat','john the ripper','hydra','netcat','ncat','teamviewer','anydesk','angry ip','advanced ip scanner','hfs','http file server','utorrent','bittorrent','qbittorrent','vuze','limewire','frostwire','ccleaner','cain','abel','metasploit','mimikatz','pinball','minesweeper','solitaire','jellyfin','plex media','emby','steam','discord','xampp','wamp','tightvnc','ultravnc','realvnc','vnc','kali','ophcrack','aircrack','sqlmap','nessus','openvas','zenmap','putty','filezilla','ftp server','spotify','ares','kazaa','cheat engine','epic games','google earth') + @($Cfg.ExtraBadSoftware)
   $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
   $apps = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation | Sort-Object DisplayName -Unique
   $apps | Export-Csv (Join-Path $OutDir 'installed-software.csv') -NoTypeInformation
@@ -1318,8 +1321,12 @@ function Invoke-Hunting {
   if (-not $SkipFileScan) {
     $ext = '*.mp3','*.mp4','*.wav','*.flac','*.m4a','*.avi','*.mkv','*.mov','*.wmv','*.ogg','*.torrent','*.iso','*.exe','*.bat','*.ps1','*.vbs','*.jar','*.zip','*.7z','*.rar','*.pcap','*.pcapng','*.kdbx','*.ovpn','*.aspx','*.asp','*.php'
     $roots = @("$env:SystemDrive\Users","$env:SystemDrive\inetpub","$env:SystemDrive\Share*","$env:SystemDrive\temp","$env:SystemDrive\tmp","$env:SystemDrive\ProgramData","$env:SystemDrive\Public","$env:SystemDrive\Backup*")
-    Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -ne 'C' -and $_.Root -match '^[A-Z]:\\$' } | ForEach-Object { $roots += $_.Root }
-    $skip = 'AppData\\Local\\(Microsoft|Packages|Temp\\.*(chrome|edge))','\\Windows\\','\\WindowsApps\\','\\node_modules\\','\\Program Files','\\\.vscode','Microsoft\\Windows\\','\\Application Data\\'
+    # any other folder someone made at the top of the system drive (C:\Music, C:\Games, ...)
+    $skipTop = 'Windows','Program Files','Program Files (x86)','Users','ProgramData','$Recycle.Bin','System Volume Information','Recovery','CPQuarantine','PerfLogs','aeacus','PSTranscripts'
+    Get-ChildItem "$env:SystemDrive\" -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $skipTop -notcontains $_.Name -and $_.Attributes -notmatch 'ReparsePoint' -and $_.FullName -ne $ScriptDir -and $roots -notcontains $_.FullName } | ForEach-Object { $roots += $_.FullName }
+    # other disks, but not the CD drive or network/shared folders
+    [IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and "$($_.DriveType)" -in 'Fixed','Removable' -and $_.Name -ne "$env:SystemDrive\" } | ForEach-Object { $roots += $_.Name }
+    $skip = 'AppData\\Local\\(Microsoft|Packages|Temp\\.*(chrome|edge))','\\Windows\\','\\WindowsApps\\','\\node_modules\\','\\Program Files','\\\.vscode','Microsoft\\Windows\\','\\Application Data\\','\\Users\\All Users\\','\\ProgramData\\Package Cache\\','\\ProgramData\\Microsoft\\(Windows Defender|AppV|UEV)\\','Microsoft VS Code\\resources\\app\\out\\'
     $names = 'password','passwords','pass.txt','creds','credentials','secret','hack','keylog','crack','exploit','payload','shell','backdoor','sharphound','bloodhound','mimikatz','netcat','nc.exe','ncat','ssn','social security','netcat','rootkit','meterpreter','reverse' + @($Cfg.ExtraBadFileNames)
     $found = New-Object System.Collections.ArrayList
     foreach ($root in $roots) {
@@ -1329,6 +1336,8 @@ function Invoke-Hunting {
       Get-ChildItem -Path $root -Recurse -Force -Include *.txt,*.doc,*.docx,*.xlsx,*.csv,*.pdf,*.xls -ErrorAction SilentlyContinue |
         Where-Object { $fn = $_.Name; -not $_.PSIsContainer -and ($names | Where-Object { $fn -match [regex]::Escape($_) }) } | ForEach-Object { [void]$found.Add($_) }
     }
+    # loose files sitting directly in the system drive root
+    Get-ChildItem "$env:SystemDrive\*" -File -Force -Include $ext -ErrorAction SilentlyContinue | ForEach-Object { [void]$found.Add($_) }
     # portable hacking tools by name, anywhere on the system drive
     $toolPaths = @{}
     foreach ($t in (Find-PortableTools "$env:SystemDrive\" @($ScriptDir, $OutDir, "$env:SystemDrive\CPQuarantine"))) { $toolPaths[$t.FullName] = $true; [void]$found.Add($t) }
@@ -1660,15 +1669,26 @@ function Invoke-IISExtras {
 
 function Invoke-Remediation {
   # Interactive, per-item, default NO. Everything is reversible where possible (files are MOVED to quarantine).
-  if (-not $IsApply -or $NoPrompt) { return }
+  if (-not $IsApply) { return }
+  if ($NoPrompt) { Add-Result 'User Auditing' 'Cleanup questions skipped (-NoPrompt)' 'FLAG' 'unauthorized users, groups, software and files are still there: run CPHarden.ps1 -Cleanup'; return }
   Write-Host "`n=== Interactive cleanup (answer from the README; default is No) ===" -ForegroundColor Cyan
   $q = 'C:\CPQuarantine'; New-Item -ItemType Directory -Force $q | Out-Null
   $c = 'User Auditing'
   if (-not $IsDC) {
     $me = $env:USERNAME
+    $a = ''
     $admins = @(Get-LocalGroupMember Administrators -ErrorAction SilentlyContinue | ForEach-Object { ($_.Name -split '\\')[-1] })
+    $extra = @(Get-LocalUser | Where-Object { $_.SID.Value -notmatch '-(500|501|503|504)$' -and $_.Name -ne $me -and $Cfg.AuthorizedUsers.Count -gt 0 -and $Cfg.AuthorizedUsers -notcontains $_.Name -and $Cfg.AuthorizedAdmins -notcontains $_.Name })
+    if ($extra.Count -gt 3) {
+      Write-Host "$($extra.Count) users are NOT in the README list:" -ForegroundColor Yellow
+      Write-Host (($extra | ForEach-Object { $_.Name }) -join ', ')
+      $a = Read-Host "Check them against the README. Type DELETE ALL or DISABLE ALL, or press Enter to be asked one at a time"
+      if ($a -ceq 'DELETE ALL') { foreach ($x in $extra) { Remove-LocalUser $x.Name; Add-Result $c "User $($x.Name)" 'FIXED' 'deleted' } }
+      elseif ($a -ceq 'DISABLE ALL') { foreach ($x in $extra) { Disable-LocalUser $x.Name; Add-Result $c "User $($x.Name)" 'FIXED' 'disabled' } }
+    }
     foreach ($u in Get-LocalUser) {
       if ($u.SID.Value -match '-(500|501|503|504)$' -or $u.Name -eq $me) { continue }
+      if ($a -ceq 'DISABLE ALL' -and ($extra.Name -contains $u.Name)) { continue }
       if ($Cfg.AuthorizedUsers.Count -gt 0 -and ($Cfg.AuthorizedUsers -notcontains $u.Name) -and ($Cfg.AuthorizedAdmins -notcontains $u.Name)) {
         if (Ask-YN "Delete local user '$u' (NOT in README)? Forensics done?") { Remove-LocalUser $u.Name; Add-Result $c "User $($u.Name)" 'FIXED' 'deleted' }
       }
@@ -1686,7 +1706,7 @@ function Invoke-Remediation {
     foreach ($bi in 'DefaultAccount','WDAGUtilityAccount') { $x = Get-LocalUser $bi -ErrorAction SilentlyContinue; if ($x -and $x.Enabled) { Disable-LocalUser $bi; Add-Result $c $bi 'FIXED' 'disabled' } }
     $ba = Get-LocalUser | Where-Object { $_.SID.Value -match '-500$' }
     if ($ba -and $ba.Enabled -and $ba.Name -ne $me -and (Ask-YN "Disable built-in Administrator '$($ba.Name)'?")) { Disable-LocalUser $ba.Name; Add-Result $c 'Built-in Administrator' 'FIXED' 'disabled' }
-    foreach ($g in 'Backup Operators','Power Users','Remote Desktop Users','Remote Management Users','Hyper-V Administrators','Event Log Readers','Network Configuration Operators') {
+    foreach ($g in 'Backup Operators','Power Users','Remote Desktop Users','Remote Management Users','Hyper-V Administrators','Access Control Assistance Operators','Event Log Readers','Network Configuration Operators','Distributed COM Users','Cryptographic Operators','Performance Log Users','Performance Monitor Users','Print Operators','Replicator') {
       foreach ($m in (Get-LocalGroupMember $g -ErrorAction SilentlyContinue)) { if (Ask-YN "Remove $($m.Name) from '$g'?") { Remove-LocalGroupMember $g $m.Name; Add-Result $c "Group $g" 'FIXED' "removed $($m.Name)" } }
     }
   }
@@ -1718,7 +1738,7 @@ function Invoke-Remediation {
   }
   # software (uninstall)
   $apps = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName
-  $badSw = 'nmap','wireshark','npcap','winpcap','burp','hashcat','john the ripper','cain','cheat engine','keylog','utorrent','bittorrent','qbittorrent','vuze','frostwire','teamviewer','anydesk','vnc','rustdesk','angry ip','advanced ip scanner','hfs','jellyfin','steam','epic games','minecraft','roblox','solitaire','pinball','minesweeper','netcat','ophcrack','metasploit','aircrack','zenmap','plex','emby'
+  $badSw = 'nmap','wireshark','npcap','winpcap','burp','hashcat','john the ripper','cain','cheat engine','keylog','utorrent','bittorrent','qbittorrent','vuze','frostwire','teamviewer','anydesk','vnc','rustdesk','angry ip','advanced ip scanner','hfs','jellyfin','steam','epic games','minecraft','roblox','solitaire','pinball','minesweeper','google earth','netcat','ophcrack','metasploit','aircrack','zenmap','plex','emby'
   $badSw += @($Cfg.ExtraBadSoftware)
   foreach ($a in $apps) {
     $m = $badSw | Where-Object { $a.DisplayName -match [regex]::Escape($_) } | Select-Object -First 1
@@ -1739,6 +1759,8 @@ function Invoke-Remediation {
   # scheduled tasks
   Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notmatch '^\\Microsoft\\' -and $_.State -ne 'Disabled' } | ForEach-Object {
     $a = ($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -join ' | '
+    # never offer to remove the scoring engine's own tasks
+    if ("$($_.TaskName) $a" -match 'aeacus|phocus|CSSClient|CyberPatriot') { return }
     if (Ask-YN "Unregister scheduled task '$($_.TaskName)' -> $a ?") { Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false; Add-Result 'Policy Violation' "Task $($_.TaskName)" 'FIXED' 'removed' } }
   # hosts file
   $hp = "$env:windir\System32\drivers\etc\hosts"; $hl = Get-Content $hp -ErrorAction SilentlyContinue
@@ -1786,6 +1808,7 @@ $steps = @(
 )
 $stepLog = Join-Path $OutDir 'step-log.txt'
 $revertRun = Join-Path $OutDir ('revert\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+if ($Cleanup) { $steps = @($steps | Where-Object { $_.N -in 'Users','Hunting','Interactive cleanup' }) }
 $index = 0; $seen = @{}
 foreach ($s in $steps) {
   $index++
