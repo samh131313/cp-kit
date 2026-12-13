@@ -75,6 +75,9 @@ Hold the **Windows key** and press **R**, type the name, press **Enter**. If you
 2. Forensics second, because fixing things can erase the answers.
 3. Fixes last.
 
+### If you also use the two checklist PDFs
+Their script (`Harden.ps1`) is **not** the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use `CPHarden.ps1`.
+
 ### Five-hour plan
 
 | Time | Do |
@@ -152,6 +155,8 @@ Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol,TelnetClient,TF
 ```
 
 An "unknown feature" error means this version of Windows does not have it.
+
+On Windows 10 or 11, File Explorer's hidden items switch is **View > Show > Hidden items** (11) or **View > Hidden items** (10).
 
 - [ ] If the VM software allows snapshots, take one now (VMware: **VM > Snapshot > Take Snapshot**). Ask your coach if you are not sure it is allowed.
 
@@ -422,6 +427,8 @@ Get-ADUser -Filter * -Properties Description | Format-Table SamAccountName,Enabl
 
 Read the Description column: passwords are sometimes written there. To clear one: double-click the user, delete the Description text, click OK.
 
+If `Get-LocalUser` fails, use `net user` and `net localgroup Administrators`. On a DC, `Get-ADUser -Filter * -Properties LastLogonDate` also shows when each user last logged on. In `dsa.msc` you can right-click a user > **Disable Account** instead of deleting.
+
 ### 5.2 Remove users who are not in the README
 - [ ] Done
 Do forensics first. A deleted user cannot be brought back without a snapshot.
@@ -518,13 +525,32 @@ A group can be inside another group. To see everyone inside: `Get-ADGroupMember 
 
 On a DC, also look for a user with a logon script (**Profile** tab) or an odd **Member Of** list.
 
+To add a README admin to a domain group:
+
+```powershell
+Add-ADGroupMember 'Domain Admins' -Members alice
+```
+
+| Domain group | What its members can do |
+|---|---|
+| Domain Admins | Control every computer in the domain |
+| Enterprise Admins | Control the whole forest |
+| Schema Admins | Change the structure of Active Directory |
+| Administrators | Control the Domain Controllers |
+| Account Operators | Create and change most users |
+| Backup Operators | Read every file, log on to DCs |
+| Server Operators | Log on to DCs, change services |
+| Print Operators | Load drivers on DCs |
+| DnsAdmins | Can make the DNS server run any program |
+| Group Policy Creator Owners | Create Group Policies |
+
 ### 5.6 Other powerful groups (member server)
 - [ ] Done
 Open each in `lusrmgr.msc` and remove people the README does not list for it: **Backup Operators, Power Users, Remote Desktop Users, Remote Management Users, Hyper-V Administrators, Event Log Readers, Network Configuration Operators**.
 
 ### 5.7 Turn off Guest and other built-in accounts
 - [ ] Done
-**Click:** `lusrmgr.msc` > **Users** > double-click **Guest** > tick **Account is disabled** > **OK**. Do the same for **DefaultAccount**.
+**Click:** `lusrmgr.msc` > **Users** > double-click **Guest** > tick **Account is disabled** > **OK**. Do the same for **DefaultAccount** and **WDAGUtilityAccount**.
 
 ```powershell
 Disable-LocalUser Guest
@@ -562,6 +588,12 @@ Set-ADUser bob -PasswordNeverExpires $false -PasswordNotRequired $false -CannotC
 
 ```powershell
 Set-ADAccountControl bob -DoesNotRequirePreAuth $false -AllowReversiblePasswordEncryption $false
+```
+
+DC, list every user with a risky box ticked:
+
+```powershell
+Get-ADUser -Filter 'Enabled -eq $true' -Properties PasswordNeverExpires,PasswordNotRequired,DoesNotRequirePreAuth | Where-Object { $_.PasswordNeverExpires -or $_.PasswordNotRequired -or $_.DoesNotRequirePreAuth } | Format-Table SamAccountName,PasswordNeverExpires,PasswordNotRequired,DoesNotRequirePreAuth
 ```
 
 ### 5.9 Change weak passwords
@@ -642,7 +674,7 @@ net accounts /uniquepw:24 /maxpwage:90 /minpwage:1 /minpwlen:12
 net accounts /lockoutthreshold:5 /lockoutduration:30 /lockoutwindow:30
 ```
 
-**Check:** `net accounts` shows the numbers. Never set the duration to 0.
+**Check:** `net accounts` shows the numbers. On a DC use `net accounts /domain` or `Get-ADDefaultDomainPasswordPolicy`. Never set the duration to 0, and do not set the threshold below 3.
 
 DC only, look for a planted weaker policy that overrides the normal one:
 
@@ -664,6 +696,8 @@ auditpol /set /category:* /success:enable /failure:enable
 
 **Check:** `auditpol /get /category:*`
 
+DC: in the GPO you can also use **Advanced Audit Policy Configuration** and set account logon, account management, logon/logoff, policy change, privilege use, DS access and system to Success and Failure.
+
 ### 6.4 User rights
 - [ ] Done
 **Click:** Local Policies > **User Rights Assignment**. Double-click a right. To remove a name: select it > **Remove**. To add: **Add User or Group** > type the name > **Check Names** > OK.
@@ -672,7 +706,9 @@ auditpol /set /category:* /success:enable /failure:enable
 |---|---|---|
 | Access this computer from the network | Administrators, Users | Administrators, Authenticated Users, ENTERPRISE DOMAIN CONTROLLERS |
 | Allow log on locally | Administrators, Users | Administrators |
-| Allow log on through Remote Desktop Services | Administrators, Remote Desktop Users | Administrators |
+| Allow log on through Remote Desktop Services | Administrators, Remote Desktop Users (nobody if RDP is not needed) | Administrators |
+| Create permanent shared objects | nobody | nobody |
+| Impersonate a client after authentication | Administrators, LOCAL SERVICE, NETWORK SERVICE, SERVICE | same (keep any IIS_IUSRS or NT SERVICE names) |
 | Act as part of the operating system | nobody | nobody |
 | Access Credential Manager as a trusted caller | nobody | nobody |
 | Create a token object | nobody | nobody |
@@ -686,8 +722,8 @@ auditpol /set /category:* /success:enable /failure:enable
 | Manage auditing and security log | Administrators | leave as is |
 | Force shutdown from a remote system | Administrators | leave as is |
 | Deny access to this computer from the network | must include Guests | must include Guests |
-| Deny log on locally | must include Guests | leave as is |
-| Deny log on through Remote Desktop Services | must include Guests | leave as is |
+| Deny log on locally | must include Guests | must include Guests |
+| Deny log on through Remote Desktop Services | must include Guests | must include Guests |
 
 - Remove **Everyone, Guests, ANONYMOUS LOGON** from every "allow" right.
 - Keep LOCAL SERVICE, NETWORK SERVICE, SERVICE and names starting `NT SERVICE\`. Windows needs them.
@@ -719,6 +755,7 @@ auditpol /set /category:* /success:enable /failure:enable
 | Network access: Do not allow storage of passwords and credentials for network authentication | Enabled |
 | Network access: Let Everyone permissions apply to anonymous users | Disabled |
 | Network access: Restrict anonymous access to Named Pipes and Shares | Enabled |
+| Network access: Restrict clients allowed to make remote calls to SAM | Administrators only |
 | Network security: Do not store LAN Manager hash value on next password change | Enabled |
 | Network security: LAN Manager authentication level | Send NTLMv2 response only. Refuse LM & NTLM |
 | Network security: Minimum session security for NTLM SSP based clients | tick both boxes |
@@ -742,7 +779,19 @@ auditpol /set /category:* /success:enable /failure:enable
 | Domain controller: LDAP server channel binding token requirements | Always |
 | Domain controller: Allow server operators to schedule tasks | Disabled |
 | Domain controller: Refuse machine account password changes | Disabled |
+| Domain member: Digitally encrypt or sign secure channel data (always) | Enabled |
+| Network security: LDAP client signing requirements | Negotiate signing |
 | Domain controller: Allow vulnerable Netlogon secure channel connections | Not Defined |
+
+**Zerologon (DC only).** A planted setting can let attackers take over the DC. Run, then check it shows `1`:
+
+```powershell
+New-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters' -Name FullSecureChannelProtection -Value 1 -PropertyType DWord -Force
+```
+
+```powershell
+Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters' | Format-List FullSecureChannelProtection,RequireSignOrSeal,RequireStrongKey
+```
 
 ### 6.6 DC: look for planted Group Policies
 - [ ] Done
@@ -754,7 +803,13 @@ Get-GPO -All | Sort-Object ModificationTime -Descending | Format-Table DisplayNa
 
 2. In `gpmc.msc`, click each policy, then its **Settings** tab.
 3. Look for: firewall off, Defender off, extra administrators, startup or logon scripts, weak passwords.
-4. Fix a bad one with **Edit**, or right-click its link and untick **Link Enabled**.
+4. Check the **Scope** tab to see where a policy applies. Fix a bad one with **Edit**, or right-click its link and untick **Link Enabled**.
+
+One report of every policy:
+
+```powershell
+Get-GPOReport -All -ReportType Html -Path C:\gpo-report.html
+```
 
 ## 7. Defender, firewall, updates
 
@@ -780,6 +835,14 @@ Restart later.
 4. Turn **On**: Real-time protection, Cloud-delivered protection, Automatic sample submission, **Tamper Protection**. The script cannot do Tamper Protection.
 
 **Check:** `Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,IsTamperProtected` shows `True`.
+
+Block unwanted programs too:
+
+```powershell
+Set-MpPreference -DisableRealtimeMonitoring $false -PUAProtection Enabled
+```
+
+Server 2016 and 2019 do not show Tamper Protection. Skip it there.
 
 ### 7.3 Remove planted exclusions
 - [ ] Done
@@ -834,6 +897,16 @@ Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -DefaultOu
 
 On a DC leave the rules for Active Directory, DNS, Kerberos, Netlogon and DFS alone.
 
+List the enabled inbound allow rules and their programs, then disable a bad one:
+
+```powershell
+Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | ForEach-Object { "{0} -> {1}" -f $_.DisplayName, ($_ | Get-NetFirewallApplicationFilter).Program }
+```
+
+```powershell
+Disable-NetFirewallRule -DisplayName "Evil Rule"
+```
+
 ### 7.8 Windows Update
 - [ ] Done
 **Start this early.**
@@ -849,6 +922,20 @@ Set-Service wuauserv -StartupType Manual
 ```
 
 Do not restart for updates until forensics is done.
+
+On a server you can also open updates from Server Manager > **Local Server** > **Windows Update**. On Windows 11, **Configure Automatic Updates** may be inside a folder called **Manage end user experience**.
+
+Check that updates are not switched off. `NoAutoUpdate : 1` means they are:
+
+```powershell
+Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction SilentlyContinue
+```
+
+If it is, turn them back on:
+
+```powershell
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -Name NoAutoUpdate -Value 0
+```
 
 ### 7.9 Internet Explorer Enhanced Security
 - [ ] Done
@@ -893,6 +980,7 @@ Set-Service RemoteRegistry -StartupType Disabled
 | Xbox services | `XblAuthManager`, `XblGameSave`, `XboxNetApiSvc` | never needed |
 | Windows Media Player Network Sharing | `WMPNetworkSvc` | never needed |
 | OpenSSH SSH Server | `sshd` | SSH is required |
+| Windows Remote Management | `WinRM` | Windows 10/11: disable unless remote PowerShell is needed. Server: keep it |
 | TeamViewer, AnyDesk, VNC | varies | remove them (10.1) |
 
 ### 8.2 Keep these running
@@ -901,7 +989,7 @@ Set-Service RemoteRegistry -StartupType Disabled
 Get-Service WinDefend,mpssvc,EventLog,wuauserv
 ```
 
-None may be Disabled. Keep **WinRM** on servers unless the README says otherwise.
+None may be Disabled. On Windows 10 and 11 also check `wscsvc` (Security Center). Keep **WinRM** on servers unless the README says otherwise.
 
 **Never disable on a DC:** NTDS, DNS, Kdc, Netlogon, DFSR, W32Time, ADWS, IsmServ.
 
@@ -909,7 +997,7 @@ None may be Disabled. Keep **WinRM** on servers unless the README says otherwise
 Get-Service NTDS,DNS,Kdc,Netlogon,DFSR,W32Time,ADWS
 ```
 
-Do not disable services you do not recognise until you have looked them up.
+They should all be Running and Automatic. Do not disable services you do not recognise until you have looked them up.
 
 ### 8.3 Remove old features
 - [ ] Done
@@ -927,6 +1015,14 @@ Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force
 
 Remove a whole role (Web Server, DNS and so on) only if the README clearly does not need it. **Never remove AD DS or anything the README mentions.**
 
+Remove the SNMP server feature, if the README does not need it:
+
+```powershell
+Uninstall-WindowsFeature SNMP-Service
+```
+
+On Windows 10, also untick **Internet Explorer 11** in `optionalfeatures`.
+
 ### 8.4 Optional features (OpenSSH Server, SNMP)
 - [ ] Done
 **Click:** Settings > **Apps** > **Apps & features** > **Optional features** > click the item > **Uninstall**.
@@ -939,12 +1035,28 @@ Get-WindowsCapability -Online | Where-Object State -eq Installed | Format-Table 
 Get-WindowsCapability -Online -Name OpenSSH.Server* | Remove-WindowsCapability -Online
 ```
 
+Windows 10 and 11 SNMP:
+
+```powershell
+Get-WindowsCapability -Online -Name SNMP.Client* | Remove-WindowsCapability -Online
+```
+
 ### 8.5 Printer security (PrintNightmare)
 - [ ] Done
 `gpedit.msc` (DC: the Default Domain Controllers Policy) > Computer Configuration > Administrative Templates > **Printers**:
 
 - **Limits print driver installation to Administrators**: Enabled.
 - **Point and Print Restrictions**: Enabled, and set both drop-downs to **Show warning and elevation prompt**.
+
+The same thing typed (works on Home too). On a DC also set it in the GPO:
+
+```powershell
+$pp = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint'
+New-Item $pp -Force | Out-Null
+New-ItemProperty $pp -Name RestrictDriverInstallationToAdministrators -Value 1 -PropertyType DWord -Force
+New-ItemProperty $pp -Name NoWarningNoElevationOnInstall -Value 0 -PropertyType DWord -Force
+New-ItemProperty $pp -Name UpdatePromptSettings -Value 0 -PropertyType DWord -Force
+```
 
 ## 9. Server roles (make safe what the README needs; do not remove it)
 
@@ -976,6 +1088,18 @@ Set-ADDomain (Get-ADDomain) -Replace @{'ms-DS-MachineAccountQuota'=0}
 
 5. **Health:** `dcdiag /q` should print nothing.
 
+6. Check the current computer-account number with:
+
+```powershell
+(Get-ADObject (Get-ADDomain).DistinguishedName -Properties ms-DS-MachineAccountQuota).'ms-DS-MachineAccountQuota'
+```
+
+7. **Protected Users** (optional extra protection for admins, only if the README does not forbid it). It can stop older logon methods working, so do not add your own login:
+
+```powershell
+Add-ADGroupMember 'Protected Users' -Members alice
+```
+
 ### 9.2 DNS
 - [ ] Done
 1. Windows+R, `dnsmgmt.msc`. Open your server > **Forward Lookup Zones**.
@@ -993,6 +1117,12 @@ Get-DnsServerZone | Format-Table ZoneName,ZoneType,DynamicUpdate,SecureSecondari
 Set-DnsServerPrimaryZone -Name corp.local -DynamicUpdate Secure -SecureSecondaries NoTransfer
 ```
 
+**Secure only** works only on zones stored in Active Directory. For other zones choose **None** unless the README needs dynamic updates. List the records:
+
+```powershell
+Get-DnsServerResourceRecord -ZoneName corp.local
+```
+
 ### 9.3 IIS website
 - [ ] Done
 1. Windows+R, `inetmgr`.
@@ -1001,6 +1131,8 @@ Set-DnsServerPrimaryZone -Name corp.local -DynamicUpdate Secure -SecureSecondari
 - **HTTP Response Headers**: select **X-Powered-By** > **Remove**.
 - **Authentication**: **Basic Authentication** Disabled (unless the site uses HTTPS and needs it).
 - **Logging**: make sure it is enabled.
+- **Authentication**: Anonymous only if the site is public.
+- **Request Filtering**: nothing dangerous allowed. Untick **Allow unlisted file name extensions** (Edit Feature Settings) only if the site still works.
 3. Click **Application Pools** > right-click each > **Advanced Settings** > **Identity** must be **ApplicationPoolIdentity**, not LocalSystem.
 4. Look for web shells in `C:\inetpub\wwwroot` (files you do not recognise such as `cmd.aspx` or `shell.php`):
 
@@ -1021,6 +1153,13 @@ In `inetmgr`, click the FTP site, then:
 - **FTP User Isolation**: isolate users.
 - **FTP Logging**: enabled.
 Then look inside the FTP root folder (**Basic Settings** shows where) for files that should not be there.
+
+List the FTP and web sites:
+
+```powershell
+Import-Module WebAdministration
+Get-Website | Format-Table Name,State,PhysicalPath
+```
 
 ### 9.5 File shares
 - [ ] Done
@@ -1044,12 +1183,31 @@ Revoke-SmbShareAccess -Name Data -AccountName Everyone -Force
 Grant-SmbShareAccess -Name Data -AccountName 'Authenticated Users' -AccessRight Read -Force
 ```
 
+Check the SMB settings:
+
+```powershell
+Get-SmbServerConfiguration | Format-List EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature,EncryptData
+```
+
 ### 9.6 DHCP
 - [ ] Done
 1. Windows+R, `dhcpmgmt.msc`.
 2. Right-click **IPv4** > **Properties** > tick **Enable DHCP audit logging**.
 3. Open **Scope > Scope Options**: **003 Router** and **006 DNS Servers** must be addresses you expect.
 4. Open **Reservations** and remove unknown ones.
+
+The same checks typed:
+
+```powershell
+Get-DhcpServerv4Scope | Format-Table ScopeId,Name,State
+Get-DhcpServerv4OptionValue
+Get-DhcpServerv4Scope | Get-DhcpServerv4OptionValue
+Get-DhcpServerv4Scope | Get-DhcpServerv4Reservation
+```
+
+```powershell
+Set-DhcpServerAuditLog -Enable $true
+```
 
 ### 9.7 Remote Desktop
 - [ ] Done
@@ -1060,6 +1218,31 @@ Grant-SmbShareAccess -Name Data -AccountName 'Authenticated Users' -AccessRight 
 **Remote Assistance:** Windows+R, `SystemPropertiesRemote` > untick **Allow Remote Assistance connections**.
 
 If a setting is greyed out or comes back, a policy controls it: `gpedit.msc` > Computer Configuration > Administrative Templates > Windows Components > Remote Desktop Services > Remote Desktop Session Host.
+
+Check by typing. `fDenyTSConnections` 1 means Remote Desktop is off. `UserAuthentication` 1 means Network Level Authentication is on:
+
+```powershell
+Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' | Format-List fDenyTSConnections
+Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' | Format-List UserAuthentication
+```
+
+Turn Remote Desktop off (only if the README does not need it):
+
+```powershell
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1
+```
+
+Require Network Level Authentication (if it is needed):
+
+```powershell
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 1
+```
+
+**Lock down WinRM (servers).** `gpedit.msc` > Computer Configuration > Administrative Templates > Windows Components > Windows Remote Management (WinRM) > **WinRM Service**: set **Allow Basic authentication** and **Allow unencrypted traffic** to Disabled. Check with:
+
+```powershell
+winrm get winrm/config/service
+```
 
 ### 9.8 Old encryption (SSL and TLS 1.0/1.1)
 - [ ] Done
@@ -1085,8 +1268,8 @@ Test the website or Remote Desktop afterwards. If one stops working, set `Enable
 
 | Type | Names to look for |
 |---|---|
-| Hacking | Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine |
-| Games | Steam, Epic, Minecraft, Roblox, Solitaire, Minesweeper, Space Cadet Pinball |
+| Hacking | Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, password recovery tools, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine |
+| Games | Steam, Epic, Minecraft, Roblox, Solitaire, Candy Crush, Minesweeper, Space Cadet Pinball |
 | File sharing | uTorrent, BitTorrent, qBittorrent, Vuze, FrostWire |
 | Remote control | TeamViewer, AnyDesk, VNC, RustDesk |
 | Unexpected servers | Jellyfin, Plex, HFS, XAMPP |
@@ -1104,6 +1287,12 @@ Get-AppxPackage -AllUsers *Solitaire* | Remove-AppxPackage -AllUsers
 Some games and tools are only a folder or a zip file and never show in this list. Search for them in 10.3.
 
 Keep anything the README requires.
+
+See the whole installed list in PowerShell:
+
+```powershell
+Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName | Sort-Object DisplayName | Format-Table DisplayName,DisplayVersion,InstallDate
+```
 
 ### 10.2 Update required programs
 - [ ] Done
@@ -1160,6 +1349,8 @@ Get-ChildItem C:\Users,C:\inetpub,C:\ProgramData -Recurse -File -Force -Include 
 2. Click each task, open the **Actions** tab, read what it runs.
 3. Right-click a bad one > **Delete**.
 
+Or type: `Unregister-ScheduledTask -TaskName "BadTask" -Confirm:$false`
+
 ```powershell
 Get-ScheduledTask | Where-Object TaskPath -notlike '\Microsoft*' | ForEach-Object { "$($_.TaskName) -> $($_.Actions.Execute) $($_.Actions.Arguments)" }
 ```
@@ -1206,7 +1397,7 @@ Get-NetTCPConnection -State Listen | ForEach-Object { $p = Get-Process -Id $_.Ow
 Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options' | Where-Object { $_.GetValue('Debugger') } | ForEach-Object { "$($_.PSChildName) -> $($_.GetValue('Debugger'))" }
 ```
 
-If `sethc.exe` or `utilman.exe` is listed, open that key in `regedit` and delete the `Debugger` value. Then run `sfc /scannow`.
+If `sethc.exe` or `utilman.exe` is listed, open that key in `regedit` and delete the `Debugger` value. Then run `sfc /scannow`. Attackers may also replace the files themselves (`osk.exe`, `Magnify.exe`, `Narrator.exe`, `sethc.exe`, `utilman.exe`). To repair one: `sfc /scanfile=C:\Windows\System32\sethc.exe`.
 
 **Hosts file**
 
@@ -1253,7 +1444,10 @@ Three dots > **Settings**:
 | NetBIOS off (not on a DC) | Windows+R, `ncpa.cpl` > right-click adapter > Properties > IPv4 > Properties > Advanced > WINS > **Disable NetBIOS over TCP/IP** |
 | PowerShell logging | `gpedit.msc` > Administrative Templates > Windows Components > Windows PowerShell > **Script Block Logging** Enabled; **Module Logging** Enabled, Show, add `*` |
 | Remote Assistance off | See 9.7 |
+| AutoPlay toggle | Settings > Devices > AutoPlay (Windows 11: Bluetooth & devices > AutoPlay): Off |
 | BitLocker | **Do not turn it on** |
+
+After turning UAC back on, it may need a restart.
 
 WDigest off (stops plain-text passwords being kept in memory):
 
@@ -1312,6 +1506,7 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDige
 - [ ] Every forensics file is answered and saved
 - [ ] All users and admins match the README
 - [ ] Restarted if updates or features needed it, then checked the score again
+- [ ] Take a final snapshot, if the rules allow it
 
 ## 16. Quirks and things that can break
 

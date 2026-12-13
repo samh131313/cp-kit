@@ -78,6 +78,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Forensics second, because fixing things can erase the answers.</li>
 <li>Fixes last.</li>
 </ol>
+<h3>If you also use the two checklist PDFs</h3>
+<p>Their script (<code>Harden.ps1</code>) is <b>not</b> the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use <code>CPHarden.ps1</code>.</p>
 <h3>Five-hour plan</h3>
 <table>
 <tr><th>Time</th><th>Do</th></tr>
@@ -148,6 +150,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p>Remove old features (instead of 8.3): press Windows+R, type <code>optionalfeatures</code>, and untick SMB 1.0, Telnet Client, TFTP Client, Windows PowerShell 2.0 and Simple TCPIP services. Or type:</p>
 <pre>Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol,TelnetClient,TFTP,MicrosoftWindowsPowerShellV2Root -NoRestart</pre>
 <p>An &quot;unknown feature&quot; error means this version of Windows does not have it.</p>
+<p>On Windows 10 or 11, File Explorer&#x27;s hidden items switch is <b>View &gt; Show &gt; Hidden items</b> (11) or <b>View &gt; Hidden items</b> (10).</p>
 <ul>
 <li class=box><label><input type=checkbox> If the VM software allows snapshots, take one now (VMware: <b>VM &gt; Snapshot &gt; Take Snapshot</b>). Ask your coach if you are not sure it is allowed.</label></li>
 </ul>
@@ -343,6 +346,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p>Domain Controller:</p>
 <pre>Get-ADUser -Filter * -Properties Description | Format-Table SamAccountName,Enabled,Description</pre>
 <p>Read the Description column: passwords are sometimes written there. To clear one: double-click the user, delete the Description text, click OK.</p>
+<p>If <code>Get-LocalUser</code> fails, use <code>net user</code> and <code>net localgroup Administrators</code>. On a DC, <code>Get-ADUser -Filter * -Properties LastLogonDate</code> also shows when each user last logged on. In <code>dsa.msc</code> you can right-click a user &gt; <b>Disable Account</b> instead of deleting.</p>
 <h3>5.2 Remove users who are not in the README</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -389,6 +393,21 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <pre>Remove-ADGroupMember &#x27;Domain Admins&#x27; -Members bob</pre>
 <p>A group can be inside another group. To see everyone inside: <code>Get-ADGroupMember &#x27;Domain Admins&#x27; -Recursive</code>. Leave the built-in Administrator and the groups Windows put there.</p>
 <p>On a DC, also look for a user with a logon script (<b>Profile</b> tab) or an odd <b>Member Of</b> list.</p>
+<p>To add a README admin to a domain group:</p>
+<pre>Add-ADGroupMember &#x27;Domain Admins&#x27; -Members alice</pre>
+<table>
+<tr><th>Domain group</th><th>What its members can do</th></tr>
+<tr><td>Domain Admins</td><td>Control every computer in the domain</td></tr>
+<tr><td>Enterprise Admins</td><td>Control the whole forest</td></tr>
+<tr><td>Schema Admins</td><td>Change the structure of Active Directory</td></tr>
+<tr><td>Administrators</td><td>Control the Domain Controllers</td></tr>
+<tr><td>Account Operators</td><td>Create and change most users</td></tr>
+<tr><td>Backup Operators</td><td>Read every file, log on to DCs</td></tr>
+<tr><td>Server Operators</td><td>Log on to DCs, change services</td></tr>
+<tr><td>Print Operators</td><td>Load drivers on DCs</td></tr>
+<tr><td>DnsAdmins</td><td>Can make the DNS server run any program</td></tr>
+<tr><td>Group Policy Creator Owners</td><td>Create Group Policies</td></tr>
+</table>
 <h3>5.6 Other powerful groups (member server)</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -398,7 +417,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
 </ul>
-<p><b>Click:</b> <code>lusrmgr.msc</code> &gt; <b>Users</b> &gt; double-click <b>Guest</b> &gt; tick <b>Account is disabled</b> &gt; <b>OK</b>. Do the same for <b>DefaultAccount</b>.</p>
+<p><b>Click:</b> <code>lusrmgr.msc</code> &gt; <b>Users</b> &gt; double-click <b>Guest</b> &gt; tick <b>Account is disabled</b> &gt; <b>OK</b>. Do the same for <b>DefaultAccount</b> and <b>WDAGUtilityAccount</b>.</p>
 <pre>Disable-LocalUser Guest</pre>
 <pre>Disable-LocalUser DefaultAccount</pre>
 <p>DC: <code>Disable-ADAccount Guest</code>.</p>
@@ -414,6 +433,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p>DC:</p>
 <pre>Set-ADUser bob -PasswordNeverExpires $false -PasswordNotRequired $false -CannotChangePassword $false</pre>
 <pre>Set-ADAccountControl bob -DoesNotRequirePreAuth $false -AllowReversiblePasswordEncryption $false</pre>
+<p>DC, list every user with a risky box ticked:</p>
+<pre>Get-ADUser -Filter &#x27;Enabled -eq $true&#x27; -Properties PasswordNeverExpires,PasswordNotRequired,DoesNotRequirePreAuth | Where-Object { $_.PasswordNeverExpires -or $_.PasswordNotRequired -or $_.DoesNotRequirePreAuth } | Format-Table SamAccountName,PasswordNeverExpires,PasswordNotRequired,DoesNotRequirePreAuth</pre>
 <h3>5.9 Change weak passwords</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -472,7 +493,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Allow Administrator account lockout (if listed)</td><td>Enabled</td></tr>
 </table>
 <pre>net accounts /lockoutthreshold:5 /lockoutduration:30 /lockoutwindow:30</pre>
-<p><b>Check:</b> <code>net accounts</code> shows the numbers. Never set the duration to 0.</p>
+<p><b>Check:</b> <code>net accounts</code> shows the numbers. On a DC use <code>net accounts /domain</code> or <code>Get-ADDefaultDomainPasswordPolicy</code>. Never set the duration to 0, and do not set the threshold below 3.</p>
 <p>DC only, look for a planted weaker policy that overrides the normal one:</p>
 <pre>Get-ADFineGrainedPasswordPolicy -Filter *</pre>
 <h3>6.3 Audit policy (record what happens)</h3>
@@ -484,6 +505,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p><b>Type</b> (does all of them at once):</p>
 <pre>auditpol /set /category:* /success:enable /failure:enable</pre>
 <p><b>Check:</b> <code>auditpol /get /category:*</code></p>
+<p>DC: in the GPO you can also use <b>Advanced Audit Policy Configuration</b> and set account logon, account management, logon/logoff, policy change, privilege use, DS access and system to Success and Failure.</p>
 <h3>6.4 User rights</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -493,7 +515,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><th>Right</th><th>Member server</th><th>Domain Controller</th></tr>
 <tr><td>Access this computer from the network</td><td>Administrators, Users</td><td>Administrators, Authenticated Users, ENTERPRISE DOMAIN CONTROLLERS</td></tr>
 <tr><td>Allow log on locally</td><td>Administrators, Users</td><td>Administrators</td></tr>
-<tr><td>Allow log on through Remote Desktop Services</td><td>Administrators, Remote Desktop Users</td><td>Administrators</td></tr>
+<tr><td>Allow log on through Remote Desktop Services</td><td>Administrators, Remote Desktop Users (nobody if RDP is not needed)</td><td>Administrators</td></tr>
+<tr><td>Create permanent shared objects</td><td>nobody</td><td>nobody</td></tr>
+<tr><td>Impersonate a client after authentication</td><td>Administrators, LOCAL SERVICE, NETWORK SERVICE, SERVICE</td><td>same (keep any IIS_IUSRS or NT SERVICE names)</td></tr>
 <tr><td>Act as part of the operating system</td><td>nobody</td><td>nobody</td></tr>
 <tr><td>Access Credential Manager as a trusted caller</td><td>nobody</td><td>nobody</td></tr>
 <tr><td>Create a token object</td><td>nobody</td><td>nobody</td></tr>
@@ -507,8 +531,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Manage auditing and security log</td><td>Administrators</td><td>leave as is</td></tr>
 <tr><td>Force shutdown from a remote system</td><td>Administrators</td><td>leave as is</td></tr>
 <tr><td>Deny access to this computer from the network</td><td>must include Guests</td><td>must include Guests</td></tr>
-<tr><td>Deny log on locally</td><td>must include Guests</td><td>leave as is</td></tr>
-<tr><td>Deny log on through Remote Desktop Services</td><td>must include Guests</td><td>leave as is</td></tr>
+<tr><td>Deny log on locally</td><td>must include Guests</td><td>must include Guests</td></tr>
+<tr><td>Deny log on through Remote Desktop Services</td><td>must include Guests</td><td>must include Guests</td></tr>
 </table>
 <ul>
 <li>Remove <b>Everyone, Guests, ANONYMOUS LOGON</b> from every &quot;allow&quot; right.</li>
@@ -542,6 +566,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Network access: Do not allow storage of passwords and credentials for network authentication</td><td>Enabled</td></tr>
 <tr><td>Network access: Let Everyone permissions apply to anonymous users</td><td>Disabled</td></tr>
 <tr><td>Network access: Restrict anonymous access to Named Pipes and Shares</td><td>Enabled</td></tr>
+<tr><td>Network access: Restrict clients allowed to make remote calls to SAM</td><td>Administrators only</td></tr>
 <tr><td>Network security: Do not store LAN Manager hash value on next password change</td><td>Enabled</td></tr>
 <tr><td>Network security: LAN Manager authentication level</td><td>Send NTLMv2 response only. Refuse LM &amp; NTLM</td></tr>
 <tr><td>Network security: Minimum session security for NTLM SSP based clients</td><td>tick both boxes</td></tr>
@@ -564,8 +589,13 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Domain controller: LDAP server channel binding token requirements</td><td>Always</td></tr>
 <tr><td>Domain controller: Allow server operators to schedule tasks</td><td>Disabled</td></tr>
 <tr><td>Domain controller: Refuse machine account password changes</td><td>Disabled</td></tr>
+<tr><td>Domain member: Digitally encrypt or sign secure channel data (always)</td><td>Enabled</td></tr>
+<tr><td>Network security: LDAP client signing requirements</td><td>Negotiate signing</td></tr>
 <tr><td>Domain controller: Allow vulnerable Netlogon secure channel connections</td><td>Not Defined</td></tr>
 </table>
+<p><b>Zerologon (DC only).</b> A planted setting can let attackers take over the DC. Run, then check it shows <code>1</code>:</p>
+<pre>New-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters&#x27; -Name FullSecureChannelProtection -Value 1 -PropertyType DWord -Force</pre>
+<pre>Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters&#x27; | Format-List FullSecureChannelProtection,RequireSignOrSeal,RequireStrongKey</pre>
 <h3>6.6 DC: look for planted Group Policies</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -577,8 +607,10 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <ol start=2>
 <li>In <code>gpmc.msc</code>, click each policy, then its <b>Settings</b> tab.</li>
 <li>Look for: firewall off, Defender off, extra administrators, startup or logon scripts, weak passwords.</li>
-<li>Fix a bad one with <b>Edit</b>, or right-click its link and untick <b>Link Enabled</b>.</li>
+<li>Check the <b>Scope</b> tab to see where a policy applies. Fix a bad one with <b>Edit</b>, or right-click its link and untick <b>Link Enabled</b>.</li>
 </ol>
+<p>One report of every policy:</p>
+<pre>Get-GPOReport -All -ReportType Html -Path C:\gpo-report.html</pre>
 <h2>7. Defender, firewall, updates</h2>
 <h3>7.1 Make sure Defender is installed</h3>
 <ul>
@@ -599,6 +631,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Turn <b>On</b>: Real-time protection, Cloud-delivered protection, Automatic sample submission, <b>Tamper Protection</b>. The script cannot do Tamper Protection.</li>
 </ol>
 <p><b>Check:</b> <code>Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,IsTamperProtected</code> shows <code>True</code>.</p>
+<p>Block unwanted programs too:</p>
+<pre>Set-MpPreference -DisableRealtimeMonitoring $false -PUAProtection Enabled</pre>
+<p>Server 2016 and 2019 do not show Tamper Protection. Skip it there.</p>
 <h3>7.3 Remove planted exclusions</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -638,6 +673,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Right-click a bad one &gt; <b>Disable Rule</b>.</li>
 </ol>
 <p>On a DC leave the rules for Active Directory, DNS, Kerberos, Netlogon and DFS alone.</p>
+<p>List the enabled inbound allow rules and their programs, then disable a bad one:</p>
+<pre>Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | ForEach-Object { &quot;{0} -&gt; {1}&quot; -f $_.DisplayName, ($_ | Get-NetFirewallApplicationFilter).Program }</pre>
+<pre>Disable-NetFirewallRule -DisplayName &quot;Evil Rule&quot;</pre>
 <h3>7.8 Windows Update</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -651,6 +689,11 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p>Automatic updates: <code>gpedit.msc</code> &gt; Computer Configuration &gt; Administrative Templates &gt; Windows Components &gt; <b>Windows Update</b> &gt; <b>Configure Automatic Updates</b> &gt; Enabled, option <b>4</b>.</p>
 <pre>Set-Service wuauserv -StartupType Manual</pre>
 <p>Do not restart for updates until forensics is done.</p>
+<p>On a server you can also open updates from Server Manager &gt; <b>Local Server</b> &gt; <b>Windows Update</b>. On Windows 11, <b>Configure Automatic Updates</b> may be inside a folder called <b>Manage end user experience</b>.</p>
+<p>Check that updates are not switched off. <code>NoAutoUpdate : 1</code> means they are:</p>
+<pre>Get-ItemProperty &#x27;HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU&#x27; -ErrorAction SilentlyContinue</pre>
+<p>If it is, turn them back on:</p>
+<pre>Set-ItemProperty &#x27;HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU&#x27; -Name NoAutoUpdate -Value 0</pre>
 <h3>7.9 Internet Explorer Enhanced Security</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -689,6 +732,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>Xbox services</td><td><code>XblAuthManager</code>, <code>XblGameSave</code>, <code>XboxNetApiSvc</code></td><td>never needed</td></tr>
 <tr><td>Windows Media Player Network Sharing</td><td><code>WMPNetworkSvc</code></td><td>never needed</td></tr>
 <tr><td>OpenSSH SSH Server</td><td><code>sshd</code></td><td>SSH is required</td></tr>
+<tr><td>Windows Remote Management</td><td><code>WinRM</code></td><td>Windows 10/11: disable unless remote PowerShell is needed. Server: keep it</td></tr>
 <tr><td>TeamViewer, AnyDesk, VNC</td><td>varies</td><td>remove them (10.1)</td></tr>
 </table>
 <h3>8.2 Keep these running</h3>
@@ -696,10 +740,10 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li class=box><label><input type=checkbox> Done</label></li>
 </ul>
 <pre>Get-Service WinDefend,mpssvc,EventLog,wuauserv</pre>
-<p>None may be Disabled. Keep <b>WinRM</b> on servers unless the README says otherwise.</p>
+<p>None may be Disabled. On Windows 10 and 11 also check <code>wscsvc</code> (Security Center). Keep <b>WinRM</b> on servers unless the README says otherwise.</p>
 <p><b>Never disable on a DC:</b> NTDS, DNS, Kdc, Netlogon, DFSR, W32Time, ADWS, IsmServ.</p>
 <pre>Get-Service NTDS,DNS,Kdc,Netlogon,DFSR,W32Time,ADWS</pre>
-<p>Do not disable services you do not recognise until you have looked them up.</p>
+<p>They should all be Running and Automatic. Do not disable services you do not recognise until you have looked them up.</p>
 <h3>8.3 Remove old features</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -709,6 +753,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <pre>Uninstall-WindowsFeature Telnet-Client,TFTP-Client,FS-SMB1,PowerShell-V2</pre>
 <pre>Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force</pre>
 <p>Remove a whole role (Web Server, DNS and so on) only if the README clearly does not need it. <b>Never remove AD DS or anything the README mentions.</b></p>
+<p>Remove the SNMP server feature, if the README does not need it:</p>
+<pre>Uninstall-WindowsFeature SNMP-Service</pre>
+<p>On Windows 10, also untick <b>Internet Explorer 11</b> in <code>optionalfeatures</code>.</p>
 <h3>8.4 Optional features (OpenSSH Server, SNMP)</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -716,6 +763,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p><b>Click:</b> Settings &gt; <b>Apps</b> &gt; <b>Apps &amp; features</b> &gt; <b>Optional features</b> &gt; click the item &gt; <b>Uninstall</b>.</p>
 <pre>Get-WindowsCapability -Online | Where-Object State -eq Installed | Format-Table Name</pre>
 <pre>Get-WindowsCapability -Online -Name OpenSSH.Server* | Remove-WindowsCapability -Online</pre>
+<p>Windows 10 and 11 SNMP:</p>
+<pre>Get-WindowsCapability -Online -Name SNMP.Client* | Remove-WindowsCapability -Online</pre>
 <h3>8.5 Printer security (PrintNightmare)</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -725,6 +774,12 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li><b>Limits print driver installation to Administrators</b>: Enabled.</li>
 <li><b>Point and Print Restrictions</b>: Enabled, and set both drop-downs to <b>Show warning and elevation prompt</b>.</li>
 </ul>
+<p>The same thing typed (works on Home too). On a DC also set it in the GPO:</p>
+<pre>$pp = &#x27;HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers\PointAndPrint&#x27;
+New-Item $pp -Force | Out-Null
+New-ItemProperty $pp -Name RestrictDriverInstallationToAdministrators -Value 1 -PropertyType DWord -Force
+New-ItemProperty $pp -Name NoWarningNoElevationOnInstall -Value 0 -PropertyType DWord -Force
+New-ItemProperty $pp -Name UpdatePromptSettings -Value 0 -PropertyType DWord -Force</pre>
 <h2>9. Server roles (make safe what the README needs; do not remove it)</h2>
 <p>See what is installed:</p>
 <pre>Get-WindowsFeature | Where-Object Installed | Format-Table Name,DisplayName</pre>
@@ -746,6 +801,14 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <ol start=5>
 <li><b>Health:</b> <code>dcdiag /q</code> should print nothing.</li>
 </ol>
+<ol start=6>
+<li>Check the current computer-account number with:</li>
+</ol>
+<pre>(Get-ADObject (Get-ADDomain).DistinguishedName -Properties ms-DS-MachineAccountQuota).&#x27;ms-DS-MachineAccountQuota&#x27;</pre>
+<ol start=7>
+<li><b>Protected Users</b> (optional extra protection for admins, only if the README does not forbid it). It can stop older logon methods working, so do not add your own login:</li>
+</ol>
+<pre>Add-ADGroupMember &#x27;Protected Users&#x27; -Members alice</pre>
 <h3>9.2 DNS</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -760,6 +823,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 </ol>
 <pre>Get-DnsServerZone | Format-Table ZoneName,ZoneType,DynamicUpdate,SecureSecondaries</pre>
 <pre>Set-DnsServerPrimaryZone -Name corp.local -DynamicUpdate Secure -SecureSecondaries NoTransfer</pre>
+<p><b>Secure only</b> works only on zones stored in Active Directory. For other zones choose <b>None</b> unless the README needs dynamic updates. List the records:</p>
+<pre>Get-DnsServerResourceRecord -ZoneName corp.local</pre>
 <h3>9.3 IIS website</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -773,6 +838,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li><b>HTTP Response Headers</b>: select <b>X-Powered-By</b> &gt; <b>Remove</b>.</li>
 <li><b>Authentication</b>: <b>Basic Authentication</b> Disabled (unless the site uses HTTPS and needs it).</li>
 <li><b>Logging</b>: make sure it is enabled.</li>
+<li><b>Authentication</b>: Anonymous only if the site is public.</li>
+<li><b>Request Filtering</b>: nothing dangerous allowed. Untick <b>Allow unlisted file name extensions</b> (Edit Feature Settings) only if the site still works.</li>
 </ul>
 <ol start=3>
 <li>Click <b>Application Pools</b> &gt; right-click each &gt; <b>Advanced Settings</b> &gt; <b>Identity</b> must be <b>ApplicationPoolIdentity</b>, not LocalSystem.</li>
@@ -797,6 +864,9 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li><b>FTP Logging</b>: enabled.</li>
 </ul>
 <p>Then look inside the FTP root folder (<b>Basic Settings</b> shows where) for files that should not be there.</p>
+<p>List the FTP and web sites:</p>
+<pre>Import-Module WebAdministration
+Get-Website | Format-Table Name,State,PhysicalPath</pre>
 <h3>9.5 File shares</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -810,6 +880,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <pre>Remove-SmbShare -Name Secret -Force</pre>
 <pre>Revoke-SmbShareAccess -Name Data -AccountName Everyone -Force</pre>
 <pre>Grant-SmbShareAccess -Name Data -AccountName &#x27;Authenticated Users&#x27; -AccessRight Read -Force</pre>
+<p>Check the SMB settings:</p>
+<pre>Get-SmbServerConfiguration | Format-List EnableSMB1Protocol,EnableSMB2Protocol,RequireSecuritySignature,EncryptData</pre>
 <h3>9.6 DHCP</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -820,6 +892,12 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Open <b>Scope &gt; Scope Options</b>: <b>003 Router</b> and <b>006 DNS Servers</b> must be addresses you expect.</li>
 <li>Open <b>Reservations</b> and remove unknown ones.</li>
 </ol>
+<p>The same checks typed:</p>
+<pre>Get-DhcpServerv4Scope | Format-Table ScopeId,Name,State
+Get-DhcpServerv4OptionValue
+Get-DhcpServerv4Scope | Get-DhcpServerv4OptionValue
+Get-DhcpServerv4Scope | Get-DhcpServerv4Reservation</pre>
+<pre>Set-DhcpServerAuditLog -Enable $true</pre>
 <h3>9.7 Remote Desktop</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -828,6 +906,15 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p><b>Needed:</b> same window &gt; <b>Allow remote connections</b> and tick <b>Network Level Authentication</b>. Click <b>Select Users</b> and keep only the right people.</p>
 <p><b>Remote Assistance:</b> Windows+R, <code>SystemPropertiesRemote</code> &gt; untick <b>Allow Remote Assistance connections</b>.</p>
 <p>If a setting is greyed out or comes back, a policy controls it: <code>gpedit.msc</code> &gt; Computer Configuration &gt; Administrative Templates &gt; Windows Components &gt; Remote Desktop Services &gt; Remote Desktop Session Host.</p>
+<p>Check by typing. <code>fDenyTSConnections</code> 1 means Remote Desktop is off. <code>UserAuthentication</code> 1 means Network Level Authentication is on:</p>
+<pre>Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server&#x27; | Format-List fDenyTSConnections
+Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp&#x27; | Format-List UserAuthentication</pre>
+<p>Turn Remote Desktop off (only if the README does not need it):</p>
+<pre>Set-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server&#x27; -Name fDenyTSConnections -Value 1</pre>
+<p>Require Network Level Authentication (if it is needed):</p>
+<pre>Set-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp&#x27; -Name UserAuthentication -Value 1</pre>
+<p><b>Lock down WinRM (servers).</b> <code>gpedit.msc</code> &gt; Computer Configuration &gt; Administrative Templates &gt; Windows Components &gt; Windows Remote Management (WinRM) &gt; <b>WinRM Service</b>: set <b>Allow Basic authentication</b> and <b>Allow unencrypted traffic</b> to Disabled. Check with:</p>
+<pre>winrm get winrm/config/service</pre>
 <h3>9.8 Old encryption (SSL and TLS 1.0/1.1)</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -851,8 +938,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 </ol>
 <table>
 <tr><th>Type</th><th>Names to look for</th></tr>
-<tr><td>Hacking</td><td>Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine</td></tr>
-<tr><td>Games</td><td>Steam, Epic, Minecraft, Roblox, Solitaire, Minesweeper, Space Cadet Pinball</td></tr>
+<tr><td>Hacking</td><td>Wireshark, Npcap, WinPcap, Nmap, Zenmap, Angry IP Scanner, Burp Suite, Brutus, Cain, John the Ripper, Hashcat, Ophcrack, password recovery tools, SharpHound, BloodHound, Metasploit, keyloggers, Cheat Engine</td></tr>
+<tr><td>Games</td><td>Steam, Epic, Minecraft, Roblox, Solitaire, Candy Crush, Minesweeper, Space Cadet Pinball</td></tr>
 <tr><td>File sharing</td><td>uTorrent, BitTorrent, qBittorrent, Vuze, FrostWire</td></tr>
 <tr><td>Remote control</td><td>TeamViewer, AnyDesk, VNC, RustDesk</td></tr>
 <tr><td>Unexpected servers</td><td>Jellyfin, Plex, HFS, XAMPP</td></tr>
@@ -862,6 +949,8 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <pre>Get-AppxPackage -AllUsers *Solitaire* | Remove-AppxPackage -AllUsers</pre>
 <p>Some games and tools are only a folder or a zip file and never show in this list. Search for them in 10.3.</p>
 <p>Keep anything the README requires.</p>
+<p>See the whole installed list in PowerShell:</p>
+<pre>Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName | Sort-Object DisplayName | Format-Table DisplayName,DisplayVersion,InstallDate</pre>
 <h3>10.2 Update required programs</h3>
 <ul>
 <li class=box><label><input type=checkbox> Done</label></li>
@@ -914,6 +1003,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li>Click each task, open the <b>Actions</b> tab, read what it runs.</li>
 <li>Right-click a bad one &gt; <b>Delete</b>.</li>
 </ol>
+<p>Or type: <code>Unregister-ScheduledTask -TaskName &quot;BadTask&quot; -Confirm:$false</code></p>
 <pre>Get-ScheduledTask | Where-Object TaskPath -notlike &#x27;\Microsoft*&#x27; | ForEach-Object { &quot;$($_.TaskName) -&gt; $($_.Actions.Execute) $($_.Actions.Arguments)&quot; }</pre>
 <p><b>Startup programs</b></p>
 <ol start=1>
@@ -935,7 +1025,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p><code>netstat -abno</code> shows the same list with the program names.</p>
 <p><b>Sticky Keys backdoor</b> (a command prompt hidden on the login screen)</p>
 <pre>Get-ChildItem &#x27;HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options&#x27; | Where-Object { $_.GetValue(&#x27;Debugger&#x27;) } | ForEach-Object { &quot;$($_.PSChildName) -&gt; $($_.GetValue(&#x27;Debugger&#x27;))&quot; }</pre>
-<p>If <code>sethc.exe</code> or <code>utilman.exe</code> is listed, open that key in <code>regedit</code> and delete the <code>Debugger</code> value. Then run <code>sfc /scannow</code>.</p>
+<p>If <code>sethc.exe</code> or <code>utilman.exe</code> is listed, open that key in <code>regedit</code> and delete the <code>Debugger</code> value. Then run <code>sfc /scannow</code>. Attackers may also replace the files themselves (<code>osk.exe</code>, <code>Magnify.exe</code>, <code>Narrator.exe</code>, <code>sethc.exe</code>, <code>utilman.exe</code>). To repair one: <code>sfc /scanfile=C:\Windows\System32\sethc.exe</code>.</p>
 <p><b>Hosts file</b></p>
 <pre>notepad C:\Windows\System32\drivers\etc\hosts</pre>
 <p>Only lines starting with <code>#</code> are normal. Delete lines that redirect real websites, then Ctrl+S.</p>
@@ -975,8 +1065,10 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <tr><td>NetBIOS off (not on a DC)</td><td>Windows+R, <code>ncpa.cpl</code> &gt; right-click adapter &gt; Properties &gt; IPv4 &gt; Properties &gt; Advanced &gt; WINS &gt; <b>Disable NetBIOS over TCP/IP</b></td></tr>
 <tr><td>PowerShell logging</td><td><code>gpedit.msc</code> &gt; Administrative Templates &gt; Windows Components &gt; Windows PowerShell &gt; <b>Script Block Logging</b> Enabled; <b>Module Logging</b> Enabled, Show, add <code>*</code></td></tr>
 <tr><td>Remote Assistance off</td><td>See 9.7</td></tr>
+<tr><td>AutoPlay toggle</td><td>Settings &gt; Devices &gt; AutoPlay (Windows 11: Bluetooth &amp; devices &gt; AutoPlay): Off</td></tr>
 <tr><td>BitLocker</td><td><b>Do not turn it on</b></td></tr>
 </table>
+<p>After turning UAC back on, it may need a restart.</p>
 <p>WDigest off (stops plain-text passwords being kept in memory):</p>
 <pre>Set-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest&#x27; -Name UseLogonCredential -Value 0 -Type DWord</pre>
 <h2>12. Stuck? Hunting for the last points</h2>
@@ -1029,6 +1121,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li class=box><label><input type=checkbox> Every forensics file is answered and saved</label></li>
 <li class=box><label><input type=checkbox> All users and admins match the README</label></li>
 <li class=box><label><input type=checkbox> Restarted if updates or features needed it, then checked the score again</label></li>
+<li class=box><label><input type=checkbox> Take a final snapshot, if the rules allow it</label></li>
 </ul>
 <h2>16. Quirks and things that can break</h2>
 <h3>Before you run Apply</h3>
