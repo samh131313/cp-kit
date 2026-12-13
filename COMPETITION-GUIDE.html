@@ -92,6 +92,36 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <li class=box><label><input type=checkbox> Remove Windows features and services nobody needs, such as Net.Tcp Port Sharing (8)</label></li>
 </ul>
 <p>Then work through the rest of the guide. A higher-level image has the same basics plus more hidden ones.</p>
+<h3>After the script: your checklist</h3>
+<p>The script does <b>not</b> finish the job. After Apply and Cleanup, go down this list.</p>
+<p><b>Forensics (do these BEFORE Apply or Cleanup)</b></p>
+<p>The script only <b>collects clues</b>. It does not answer the questions. Audit and Apply save <code>forensics-dump.txt</code> in the run&#x27;s output folder (<code>-Cleanup</code> does not make one). Open it, changing <code>audit</code> to your run&#x27;s folder:</p>
+<pre>notepad C:\cp\audit\forensics-dump.txt</pre>
+<ul>
+<li class=box><label><input type=checkbox> Every forensics question answered and saved (section 2 shows how)</label></li>
+</ul>
+<p><b>Then by hand</b></p>
+<ul>
+<li class=box><label><input type=checkbox> Users, admins and every group match the README (5)</label></li>
+<li class=box><label><input type=checkbox> Create the groups and users the README asks for (5.3, 5.4)</label></li>
+<li class=box><label><input type=checkbox> Password, lockout, audit, user rights and security options (6)</label></li>
+<li class=box><label><input type=checkbox> Defender, firewall and Windows Update (7)</label></li>
+<li class=box><label><input type=checkbox> Services and old features (8)</label></li>
+<li class=box><label><input type=checkbox> Server settings for README roles: DC Group Policy, DNS records, DHCP, IIS, FTP, shares, Remote Desktop (9)</label></li>
+<li class=box><label><input type=checkbox> Uninstall bad programs (10.1)</label></li>
+<li class=box><label><input type=checkbox> Update programs: browser, Notepad++, WinSCP, LibreOffice and anything the README names (10.2)</label></li>
+<li class=box><label><input type=checkbox> Prohibited files (10.3)</label></li>
+<li class=box><label><input type=checkbox> Passwords saved inside files (command in 17)</label></li>
+<li class=box><label><input type=checkbox> Share and folder permissions (command in 17)</label></li>
+<li class=box><label><input type=checkbox> Renamed backdoors: listening ports, tasks, services, Run keys (10.4)</label></li>
+<li class=box><label><input type=checkbox> Browser and Windows settings (11)</label></li>
+<li class=box><label><input type=checkbox> Turn on Tamper Protection (7.2)</label></li>
+</ul>
+<p><b>To finish</b></p>
+<ul>
+<li class=box><label><input type=checkbox> Points still missing: section 12</label></li>
+<li class=box><label><input type=checkbox> Final checks: section 15</label></li>
+</ul>
 <h3>If you also use the two checklist PDFs</h3>
 <p>Their script (<code>Harden.ps1</code>) is <b>not</b> the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use <code>CPHarden.ps1</code>.</p>
 <h3>Five-hour plan</h3>
@@ -258,7 +288,7 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <ol start=4>
 <li>Press <b>Ctrl+F</b> and search for a word from the question, such as a username or file name.</li>
 </ol>
-<p>It does not answer the questions for you and can miss things. On a DC it does not list domain users or groups: use <code>Get-ADUser -Filter *</code> and <code>Get-ADGroupMember</code>. If something is not in the file, use the commands below.</p>
+<p>Apply saves the same file in its own output folder; <code>-Cleanup</code> does not make one. It does not answer the questions for you and can miss things. On a DC it does not list domain users or groups: use <code>Get-ADUser -Filter *</code> and <code>Get-ADGroupMember</code>. If something is not in the file, use the commands below.</p>
 <h3>2.3 Commands for finding answers yourself</h3>
 <table>
 <tr><th>The question asks for</th><th>Type this</th></tr>
@@ -1260,7 +1290,7 @@ Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\Wi
 <li class=box><label><input type=checkbox> <b>Netcat or other backdoors</b> that are renamed: check listening ports, tasks, services and Run keys (section 10).</label></li>
 <li class=box><label><input type=checkbox> Tamper Protection, DC Group Policy settings, DNS records, DHCP options, IIS request filtering, FTP authorization rules.</label></li>
 <li class=box><label><input type=checkbox> Creating the groups the README asks for.</label></li>
-<li class=box><label><input type=checkbox> Forensics answers. The script only collects evidence.</label></li>
+<li class=box><label><input type=checkbox> Forensics answers. The script only collects clues (<code>forensics-dump.txt</code>, made by Audit and Apply, not by <code>-Cleanup</code>). Section 2 shows how to answer. Do this before Apply or Cleanup.</label></li>
 <li class=box><label><input type=checkbox> The <code>README.pdf</code> in the study files is a Cisco router cheat sheet. It is <b>not</b> the competition README; read the one on the image.</label></li>
 </ul>
 <h2>18. Linux images (not covered by the script)</h2>

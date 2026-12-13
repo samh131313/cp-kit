@@ -89,6 +89,38 @@ These are common on images of any level, and all of them scored on a practice im
 
 Then work through the rest of the guide. A higher-level image has the same basics plus more hidden ones.
 
+### After the script: your checklist
+The script does **not** finish the job. After Apply and Cleanup, go down this list.
+
+**Forensics (do these BEFORE Apply or Cleanup)**
+The script only **collects clues**. It does not answer the questions. Audit and Apply save `forensics-dump.txt` in the run's output folder (`-Cleanup` does not make one). Open it, changing `audit` to your run's folder:
+
+```powershell
+notepad C:\cp\audit\forensics-dump.txt
+```
+
+- [ ] Every forensics question answered and saved (section 2 shows how)
+
+**Then by hand**
+- [ ] Users, admins and every group match the README (5)
+- [ ] Create the groups and users the README asks for (5.3, 5.4)
+- [ ] Password, lockout, audit, user rights and security options (6)
+- [ ] Defender, firewall and Windows Update (7)
+- [ ] Services and old features (8)
+- [ ] Server settings for README roles: DC Group Policy, DNS records, DHCP, IIS, FTP, shares, Remote Desktop (9)
+- [ ] Uninstall bad programs (10.1)
+- [ ] Update programs: browser, Notepad++, WinSCP, LibreOffice and anything the README names (10.2)
+- [ ] Prohibited files (10.3)
+- [ ] Passwords saved inside files (command in 17)
+- [ ] Share and folder permissions (command in 17)
+- [ ] Renamed backdoors: listening ports, tasks, services, Run keys (10.4)
+- [ ] Browser and Windows settings (11)
+- [ ] Turn on Tamper Protection (7.2)
+
+**To finish**
+- [ ] Points still missing: section 12
+- [ ] Final checks: section 15
+
 ### If you also use the two checklist PDFs
 Their script (`Harden.ps1`) is **not** the script in this kit. Do not run its commands, and do not skip the steps they mark as done by the script. Use `CPHarden.ps1`.
 
@@ -303,7 +335,7 @@ notepad C:\cp\audit\forensics-dump.txt
 
 4. Press **Ctrl+F** and search for a word from the question, such as a username or file name.
 
-It does not answer the questions for you and can miss things. On a DC it does not list domain users or groups: use `Get-ADUser -Filter *` and `Get-ADGroupMember`. If something is not in the file, use the commands below.
+Apply saves the same file in its own output folder; `-Cleanup` does not make one. It does not answer the questions for you and can miss things. On a DC it does not list domain users or groups: use `Get-ADUser -Filter *` and `Get-ADGroupMember`. If something is not in the file, use the commands below.
 
 ### 2.3 Commands for finding answers yourself
 
@@ -1704,7 +1736,7 @@ Get-SmbShare | ForEach-Object { "--- $($_.Name) $($_.Path)"; Get-SmbShareAccess 
 - [ ] **Netcat or other backdoors** that are renamed: check listening ports, tasks, services and Run keys (section 10).
 - [ ] Tamper Protection, DC Group Policy settings, DNS records, DHCP options, IIS request filtering, FTP authorization rules.
 - [ ] Creating the groups the README asks for.
-- [ ] Forensics answers. The script only collects evidence.
+- [ ] Forensics answers. The script only collects clues (`forensics-dump.txt`, made by Audit and Apply, not by `-Cleanup`). Section 2 shows how to answer. Do this before Apply or Cleanup.
 - [ ] The `README.pdf` in the study files is a Cisco router cheat sheet. It is **not** the competition README; read the one on the image.
 
 ## 18. Linux images (not covered by the script)

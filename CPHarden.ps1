@@ -1916,4 +1916,7 @@ $md.ToString() | Set-Content (Join-Path $OutDir 'report.md')
 Write-Host "`nDone in $([int]$sw.Elapsed.TotalSeconds)s. $($sum -join ', ')" -ForegroundColor Cyan
 Write-Host "Report: $(Join-Path $OutDir 'report.md')" -ForegroundColor Cyan
 if ($IsApply) { Write-Host 'Reboot recommended (TLS/SMB/feature changes). gpupdate /force afterwards.' -ForegroundColor Yellow }
+$dump = Join-Path $OutDir 'forensics-dump.txt'
+if (Test-Path -LiteralPath $dump) { Write-Host "Forensics: clues only, not answers. Open with:  notepad `"$dump`"" -ForegroundColor Yellow }
+Write-Host "Not finished yet: do the 'After the script' checklist in COMPETITION-GUIDE." -ForegroundColor Yellow
 Stop-Transcript | Out-Null
