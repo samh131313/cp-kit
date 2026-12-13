@@ -269,6 +269,35 @@ li.box{list-style:none;margin-left:-20px}.sub{margin-left:24px}input:checked+*{c
 <p><b>Recognising codes:</b> Base64 is letters and numbers that often end in <code>=</code>. Hex is only 0-9 and a-f. Binary is only 0 and 1. Scrambled readable-looking words are often ROT13. CyberChef (<code>gchq.github.io/CyberChef</code>) has a &quot;Magic&quot; button that guesses the code. Decode one layer at a time.</p>
 <p><b>Event numbers:</b> 4624 logon, 4625 failed logon, 4720 user created, 4726 user deleted, 4728 or 4732 added to a group, 4698 scheduled task created, 7045 service installed, 1102 log cleared.</p>
 <p><b>Other places to look:</b> browser history and downloads, Recycle Bin, <code>C:\inetpub\logs\LogFiles</code> (website logs), and a picture&#x27;s <b>Properties &gt; Details</b>.</p>
+<h3>2.4 Harder questions</h3>
+<p><b>BIOS release date.</b> The second command shows it with a time, which is what some questions want:</p>
+<pre>Get-CimInstance Win32_BIOS | Format-List SMBIOSBIOSVersion,ReleaseDate</pre>
+<pre>Get-ComputerInfo BiosReleaseDate</pre>
+<p><b>CLSID of a management console (snap-in).</b> Change <code>Group Policy</code> to the name in the question:</p>
+<pre>Get-ChildItem HKLM:\SOFTWARE\Microsoft\MMC\SnapIns | ForEach-Object { &#x27;{0}  {1}&#x27; -f $_.PSChildName, $_.GetValue(&#x27;NameString&#x27;) } | Select-String &#x27;Group Policy&#x27;</pre>
+<p>You can also open the <code>.msc</code> file in Notepad and search for <code>CLSID</code>.</p>
+<p><b>Rebuild a version 1 UUID (GUID).</b> It is made of a time, a version number <code>1</code>, a &quot;clock sequence&quot; (4 characters) and the network card&#x27;s MAC address. Put the big Windows time number from the question on the first line:</p>
+<pre>$t = 133347265330000000 + 5748192000000000
+$h = &#x27;{0:X15}&#x27; -f $t
+$h.Substring(7,8) + &#x27;-&#x27; + $h.Substring(3,4) + &#x27;-1&#x27; + $h.Substring(0,3)</pre>
+<p>That prints the first three groups. The fourth group is the part the question gives you. The last group is the MAC address without dashes:</p>
+<pre>Get-NetAdapter | Format-Table Name,MacAddress</pre>
+<p><b>Hidden picture in a sound file</b> (the question says to &quot;look&quot; at it). Do not play it. This draws the left channel against the right channel. Change the first line to the file&#x27;s path:</p>
+<pre>$wav = &quot;$env:USERPROFILE\Desktop\final.wav&quot;
+Add-Type -AssemblyName System.Drawing
+$b = [IO.File]::ReadAllBytes($wav)
+$start = [Text.Encoding]::ASCII.GetString($b,0,200).IndexOf(&#x27;data&#x27;) + 8
+$end = [Math]::Min($b.Length - 3, $start + 800000)
+$bmp = New-Object Drawing.Bitmap 1000,1000
+[Drawing.Graphics]::FromImage($bmp).Clear([Drawing.Color]::White)
+for ($i = $start; $i -lt $end; $i += 4) {
+  $x = ([BitConverter]::ToInt16($b,$i) + 32768) * 999 / 65535
+  $y = (32767 - [BitConverter]::ToInt16($b,$i+2)) * 999 / 65535
+  $bmp.SetPixel($x, $y, [Drawing.Color]::Black)
+}
+$bmp.Save(&quot;$env:USERPROFILE\Desktop\picture.png&quot;)
+Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
+<p>It takes under a minute. If the writing is sideways or backwards, open the picture in Paint and use <b>Rotate</b> and <b>Flip</b>. If you only see a blob, open the file in Audacity and switch the track to <b>Spectrogram</b> view.</p>
 <h2>3. Run the script</h2>
 <h3>3.1 Before you start</h3>
 <ul>

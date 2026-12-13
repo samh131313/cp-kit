@@ -796,7 +796,19 @@ function Invoke-RegistryHardening {
   Test-Reg $c 'Min session security NTLM servers'              "$L\MSV1_0" 'NTLMMinServerSec' 537395200
   Test-Reg $c 'WDigest cleartext off'                          'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' 'UseLogonCredential' 0
   Test-Reg $c 'Cached logons = 4'                              'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' 'CachedLogonsCount' 4 'String'
-  Test-Reg $c 'Auto admin logon off'                           'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' 'AutoAdminLogon' 0 'String'
+  $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  $autoWas = "$(Get-RegValue $wl 'AutoAdminLogon')"
+  Test-Reg $c 'Auto admin logon off'                           $wl 'AutoAdminLogon' 0 'String'
+  if ($IsApply -and $autoWas -eq '1' -and "$(Get-RegValue $wl 'AutoAdminLogon')" -eq '0') {
+    $who = Get-RegValue $wl 'DefaultUserName'
+    Write-Host "WARNING: automatic sign-in was just turned off. Before you restart or leave the PC idle, make sure you know the password for '$who'. To set one: net user `"$who`" *" -ForegroundColor Yellow
+    Add-Result $c "Know the password for '$who' before restarting" 'FLAG' 'automatic sign-in is now off'
+  }
+  # Ctrl+ScrollLock crash key (only reported where an attacker turned it on)
+  foreach ($drv in 'kbdhid','i8042prt','hyperkbd') {
+    $kp = "HKLM:\SYSTEM\CurrentControlSet\Services\$drv\Parameters"
+    if ("$(Get-RegValue $kp 'CrashOnCtrlScroll')" -eq '1') { Test-Reg $c "Ctrl+ScrollLock crash key off ($drv)" $kp 'CrashOnCtrlScroll' 0 }
+  }
   Test-Reg $c 'Machine password max age'                       "$S\Netlogon\Parameters" 'MaximumPasswordAge' 30
   Test-Reg $c 'Require signed/sealed secure channel'           "$S\Netlogon\Parameters" 'RequireSignOrSeal' 1
   Test-Reg $c 'Require strong session key'                     "$S\Netlogon\Parameters" 'RequireStrongKey' 1

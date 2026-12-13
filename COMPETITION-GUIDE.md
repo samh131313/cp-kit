@@ -319,6 +319,61 @@ It does not answer the questions for you and can miss things. On a DC it does no
 
 **Other places to look:** browser history and downloads, Recycle Bin, `C:\inetpub\logs\LogFiles` (website logs), and a picture's **Properties > Details**.
 
+### 2.4 Harder questions
+
+**BIOS release date.** The second command shows it with a time, which is what some questions want:
+
+```powershell
+Get-CimInstance Win32_BIOS | Format-List SMBIOSBIOSVersion,ReleaseDate
+```
+
+```powershell
+Get-ComputerInfo BiosReleaseDate
+```
+
+**CLSID of a management console (snap-in).** Change `Group Policy` to the name in the question:
+
+```powershell
+Get-ChildItem HKLM:\SOFTWARE\Microsoft\MMC\SnapIns | ForEach-Object { '{0}  {1}' -f $_.PSChildName, $_.GetValue('NameString') } | Select-String 'Group Policy'
+```
+
+You can also open the `.msc` file in Notepad and search for `CLSID`.
+
+**Rebuild a version 1 UUID (GUID).** It is made of a time, a version number `1`, a "clock sequence" (4 characters) and the network card's MAC address. Put the big Windows time number from the question on the first line:
+
+```powershell
+$t = 133347265330000000 + 5748192000000000
+$h = '{0:X15}' -f $t
+$h.Substring(7,8) + '-' + $h.Substring(3,4) + '-1' + $h.Substring(0,3)
+```
+
+That prints the first three groups. The fourth group is the part the question gives you. The last group is the MAC address without dashes:
+
+```powershell
+Get-NetAdapter | Format-Table Name,MacAddress
+```
+
+**Hidden picture in a sound file** (the question says to "look" at it). Do not play it. This draws the left channel against the right channel. Change the first line to the file's path:
+
+```powershell
+$wav = "$env:USERPROFILE\Desktop\final.wav"
+Add-Type -AssemblyName System.Drawing
+$b = [IO.File]::ReadAllBytes($wav)
+$start = [Text.Encoding]::ASCII.GetString($b,0,200).IndexOf('data') + 8
+$end = [Math]::Min($b.Length - 3, $start + 800000)
+$bmp = New-Object Drawing.Bitmap 1000,1000
+[Drawing.Graphics]::FromImage($bmp).Clear([Drawing.Color]::White)
+for ($i = $start; $i -lt $end; $i += 4) {
+  $x = ([BitConverter]::ToInt16($b,$i) + 32768) * 999 / 65535
+  $y = (32767 - [BitConverter]::ToInt16($b,$i+2)) * 999 / 65535
+  $bmp.SetPixel($x, $y, [Drawing.Color]::Black)
+}
+$bmp.Save("$env:USERPROFILE\Desktop\picture.png")
+Invoke-Item "$env:USERPROFILE\Desktop\picture.png"
+```
+
+It takes under a minute. If the writing is sideways or backwards, open the picture in Paint and use **Rotate** and **Flip**. If you only see a blob, open the file in Audacity and switch the track to **Spectrogram** view.
+
 ## 3. Run the script
 
 ### 3.1 Before you start
