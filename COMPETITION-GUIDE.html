@@ -390,6 +390,14 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <li>Every other question is y or n. <b>Just pressing Enter means No.</b> Check the README before every <code>y</code>.</li>
 <li><b>Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.</b> That is the scoring program and the VM tools.</li>
 </ol>
+<p><b>Things that can catch you out</b></p>
+<ul>
+<li><b>Automatic sign-in:</b> the script turns it off and warns you. <b>Before you restart</b>, set your own password with <code>net user YOURNAME *</code> and write it down, or you may be stuck at the sign-in screen (unless the README forbids changing it).</li>
+<li><b><code>net user</code> refuses a password:</b> use at least 12 characters with capital letters, small letters, numbers and symbols. Nothing shows while you type it.</li>
+<li><b>It asks to disable the built-in Administrator:</b> answer <code>y</code>, unless you are signed in as that account or the README needs it. To undo: <code>Enable-LocalUser Administrator</code> (on a DC: <code>Enable-ADAccount Administrator</code>).</li>
+<li><b>The script looks frozen:</b> check the PowerShell window for a <code>(y/N)</code> question, and check for an uninstall window hidden behind it.</li>
+<li><b>&quot;Restart&quot; means restart Windows inside the VM</b> (Start &gt; Power &gt; Restart). Never restart or shut down the school PC.</li>
+</ul>
 <p>To also give other accounts the <code>NewPassword</code> from the config (asks for each one), add <code>-ResetPasswords</code>. Leave it out if the README forbids changing passwords. Write the new password down.</p>
 <p><b>Never quarantine files belonging to a program the README requires</b> (for example anything in the <code>Microsoft VS Code</code> folder). If you did, this puts every quarantined file from one run back, along with that run&#x27;s other cleanup changes:</p>
 <pre>powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Revert -OutDir C:\cp\cleanup</pre>
@@ -398,7 +406,7 @@ Invoke-Item &quot;$env:USERPROFILE\Desktop\picture.png&quot;</pre>
 <li class=box><label><input type=checkbox> Restart once near the end (never before forensics), then check the score again.</label></li>
 </ul>
 <p>Add <code>-SkipFileScan</code> to any of these commands if the file search is too slow.</p>
-<p><b>Honest status:</b> Audit has run on Windows 11 and on a Server 2022 member server. <b>Apply has never finished a full run.</b> One test on a slow home VM got through users, password and audit policy, user rights, registry, Defender and firewall, then froze during the SMB/features part (cause unknown: the VM or the script). The Domain Controller part has never run, and IIS/FTP have only run in Audit. If the machine freezes or the score drops, go back to the snapshot and use the manual steps below.</p>
+<p><b>Honest status:</b> Audit has run on Windows 11 and on a Server 2022 member server. Apply and Cleanup have run on a Windows 10 practice image (38 of 100 points, no penalties, before doing the manual steps). <b>The Domain Controller part has never run</b>, IIS and FTP have only run in Audit, and Apply has not finished a full run on a server. Take a snapshot first. If the machine freezes or the score drops, go back to it and use the manual steps below.</p>
 <h2>4. If the script will not run</h2>
 <table>
 <tr><th>What you see</th><th>What to do</th></tr>
@@ -1229,7 +1237,7 @@ Get-ItemProperty &#x27;HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\Wi
 <h2>16. Quirks and things that can break</h2>
 <h3>Before you run Apply</h3>
 <ul>
-<li><b>Apply has never finished a full run.</b> One test on a slow VM froze during the Features/SMB section (cause unknown). The DC part has never run; IIS and FTP have only run in Audit. The portable-tool, deny-rights, module-logging and unpause fixes have only been tested with fake data.</li>
+<li><b>Apply has not finished a full run on a server.</b> It has on a Windows 10 practice image. One earlier test on a slow VM froze during the Features/SMB section (cause unknown). The DC part has never run; IIS and FTP have only run in Audit. The portable-tool, deny-rights, module-logging and unpause fixes have only been tested with fake data.</li>
 <li><b>If it freezes:</b> wait 5 minutes, then revert the snapshot. Run again with <code>-Step</code> and press <b>s</b> on that section.</li>
 <li><b>Use a new <code>-OutDir</code> for every Apply run.</b> Reusing one overwrites <code>undo.csv</code> and the backups, so you lose the original values.</li>
 <li><b>Re-unzipping overwrites <code>CPConfig.psd1</code>.</b> Save your filled-in copy somewhere else first.</li>

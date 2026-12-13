@@ -483,6 +483,13 @@ powershell -ExecutionPolicy Bypass -File .\CPHarden.ps1 -Cleanup -OutDir C:\cp\c
 5. Every other question is y or n. **Just pressing Enter means No.** Check the README before every `y`.
 6. **Never answer y to anything with CyberPatriot, CCS, Aeacus or VMware in its name.** That is the scoring program and the VM tools.
 
+**Things that can catch you out**
+- **Automatic sign-in:** the script turns it off and warns you. **Before you restart**, set your own password with `net user YOURNAME *` and write it down, or you may be stuck at the sign-in screen (unless the README forbids changing it).
+- **`net user` refuses a password:** use at least 12 characters with capital letters, small letters, numbers and symbols. Nothing shows while you type it.
+- **It asks to disable the built-in Administrator:** answer `y`, unless you are signed in as that account or the README needs it. To undo: `Enable-LocalUser Administrator` (on a DC: `Enable-ADAccount Administrator`).
+- **The script looks frozen:** check the PowerShell window for a `(y/N)` question, and check for an uninstall window hidden behind it.
+- **"Restart" means restart Windows inside the VM** (Start > Power > Restart). Never restart or shut down the school PC.
+
 To also give other accounts the `NewPassword` from the config (asks for each one), add `-ResetPasswords`. Leave it out if the README forbids changing passwords. Write the new password down.
 
 **Never quarantine files belonging to a program the README requires** (for example anything in the `Microsoft VS Code` folder). If you did, this puts every quarantined file from one run back, along with that run's other cleanup changes:
@@ -497,7 +504,7 @@ The script now leaves properly signed Microsoft, Mozilla, Google, Oracle and VMw
 
 Add `-SkipFileScan` to any of these commands if the file search is too slow.
 
-**Honest status:** Audit has run on Windows 11 and on a Server 2022 member server. **Apply has never finished a full run.** One test on a slow home VM got through users, password and audit policy, user rights, registry, Defender and firewall, then froze during the SMB/features part (cause unknown: the VM or the script). The Domain Controller part has never run, and IIS/FTP have only run in Audit. If the machine freezes or the score drops, go back to the snapshot and use the manual steps below.
+**Honest status:** Audit has run on Windows 11 and on a Server 2022 member server. Apply and Cleanup have run on a Windows 10 practice image (38 of 100 points, no penalties, before doing the manual steps). **The Domain Controller part has never run**, IIS and FTP have only run in Audit, and Apply has not finished a full run on a server. Take a snapshot first. If the machine freezes or the score drops, go back to it and use the manual steps below.
 
 ## 4. If the script will not run
 
@@ -1672,7 +1679,7 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDige
 ## 16. Quirks and things that can break
 
 ### Before you run Apply
-- **Apply has never finished a full run.** One test on a slow VM froze during the Features/SMB section (cause unknown). The DC part has never run; IIS and FTP have only run in Audit. The portable-tool, deny-rights, module-logging and unpause fixes have only been tested with fake data.
+- **Apply has not finished a full run on a server.** It has on a Windows 10 practice image. One earlier test on a slow VM froze during the Features/SMB section (cause unknown). The DC part has never run; IIS and FTP have only run in Audit. The portable-tool, deny-rights, module-logging and unpause fixes have only been tested with fake data.
 - **If it freezes:** wait 5 minutes, then revert the snapshot. Run again with `-Step` and press **s** on that section.
 - **Use a new `-OutDir` for every Apply run.** Reusing one overwrites `undo.csv` and the backups, so you lose the original values.
 - **Re-unzipping overwrites `CPConfig.psd1`.** Save your filled-in copy somewhere else first.
